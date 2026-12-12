@@ -2,9 +2,13 @@
  * Minimal, dependency-free, valid .xlsx (OOXML) writer -- single sheet,
  * uncompressed ("stored") ZIP entries so no deflate implementation is
  * needed. Real xlsx, not a renamed CSV: opens in Excel/Sheets with no
- * format-mismatch warning. Ported verbatim (byte-for-byte logic, not just
- * behavior) from ../../public/app.js's buildXlsx/crc32/zipStore -- hand-rolled
- * rather than pulling in a library there, same reasoning kept here.
+ * format-mismatch warning. Hand-rolled rather than pulling in a library.
+ *
+ * Cell types: a finite number becomes a numeric cell (<v>); everything else
+ * becomes an inline string (t="inlineStr"). This writer never emits a
+ * formula (<f>) element, so text is always stored as text. Callers still
+ * neutralise formula-like strings (export.ts) because a user who later edits
+ * the cell, or re-saves the sheet as CSV, would otherwise turn it into one.
  */
 
 type CellValue = string | number | null | undefined;
@@ -20,13 +24,24 @@ function colLetter(n: number): string {
   return s;
 }
 
-function xmlEscape(v: unknown): string {
-  return String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+// Characters XML 1.0 does not allow at all (C0 controls other than tab, LF,
+// CR; U+FFFE/U+FFFF; unpaired surrogates). Model-written text can contain
+// them, and a single one makes Excel reject the whole file as corrupt.
+const INVALID_XML_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+const SURROGATES = /[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g;
+
+export function xmlEscape(v: unknown): string {
+  return String(v)
+    .replace(INVALID_XML_CHARS, "")
+    .replace(SURROGATES, (m) => (m.length === 2 ? m : "")) // keep pairs, drop lone halves
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 function cell(v: CellValue, colIdx: number, rowIdx: number): string {
   const ref = colLetter(colIdx) + (rowIdx + 1);
-  if (typeof v === "number" && isFinite(v)) return `<c r="${ref}"><v>${v}</v></c>`;
+  if (typeof v === "number" && Number.isFinite(v)) return `<c r="${ref}"><v>${v}</v></c>`;
   return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(v == null ? "" : v)}</t></is></c>`;
 }
 

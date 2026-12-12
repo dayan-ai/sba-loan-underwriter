@@ -1,23 +1,24 @@
 /*
- * Typed client for the existing backend Lambda's /api/* contract
- * (../../index.mjs -- this file changes nothing about it and is a faithful
- * TypeScript port of the fetch calls in ../public/app.js, not a redesign).
+ * Typed client for the API's /api/* contract. The handler is
+ * frontend/index.mjs, hosted by the Express server in
+ * frontend/server/server.mjs; this file mirrors its responses and changes
+ * nothing about them.
  *
  * Hard rule (do not relax this while adding features): every request goes to
  * a same-origin, relative `/api/...` path with `credentials: 'same-origin'`,
  * and nothing here ever touches a Supabase token, `@supabase/supabase-js`,
  * or `localStorage`. Auth is entirely HttpOnly/Secure/SameSite=Strict cookies
- * the Lambda sets and reads -- this file (and everything built on it) never
+ * the API sets and reads -- this file (and everything built on it) never
  * sees, stores, or forwards a token. That's the whole point of the existing
  * design (see the header comment in frontend/index.mjs); a client-side
  * Supabase SDK would silently reintroduce the XSS-exposed-token risk that
  * design was built to avoid.
  *
- * In dev, `/api/*` reaches the local backend via next.config.ts's rewrite
- * proxy (still same-origin from the browser's point of view). In production,
- * the CDN in front of the static export routes `/api/*` to the Lambda the
- * same way. Either way this file does not need to know or care where `/api`
- * actually is.
+ * In dev, `/api/*` reaches the local API via next.config.ts's rewrite proxy
+ * (still same-origin from the browser's point of view). In production, nginx
+ * serves the static export and proxies `/api/*` to the API container
+ * (nginx.conf; Caddy terminates TLS in front of it in deploy/oracle). Either
+ * way this file does not need to know where `/api` actually is.
  */
 
 // --- error shapes -----------------------------------------------------------
@@ -43,7 +44,7 @@ export class ApiError extends Error {
 
 /**
  * Every /api/* route responds 401 the same way for "not signed in" and "the
- * session cookie's refresh token is dead" (see withAuth in index.mjs) --
+ * session cookie's refresh token is dead" (see withAuth in frontend/index.mjs) --
  * there is nothing more specific to distinguish, so this is the one error
  * type every caller should catch to send the user back to /login.
  */
@@ -62,7 +63,7 @@ export class NetworkError extends ApiError {
   }
 }
 
-// --- shared response shapes (mirrors index.mjs exactly) ---------------------
+// --- shared response shapes (mirrors frontend/index.mjs) ----------------------
 
 export interface Organization {
   id: string;
@@ -121,6 +122,19 @@ export type Provenance = "extracted" | "computed" | "configured" | "missing";
 export type FlagSeverity = "blocker" | "warning" | "info";
 export type ReviewOutcome = "draft_accepted" | "changes_requested" | "draft_rejected";
 
+/**
+ * review/evidence.mjs integrityOf(). `stated_not_recomputable` means the model
+ * stated the figure but code could not recompute it from the documents.
+ * Tolerant of values a newer backend may add (the UI shows them verbatim).
+ */
+export type EvidenceIntegrity =
+  | "consistent"
+  | "mismatch"
+  | "not_computable"
+  | "stated_not_recomputable"
+  | "missing_stored_value"
+  | (string & {});
+
 export interface EvidenceItem {
   id: string;
   label: string;
@@ -128,7 +142,7 @@ export interface EvidenceItem {
   value: number | null;
   provenance: Provenance;
   formula?: string;
-  integrity?: "consistent" | "mismatch" | "not_computable" | "stated_not_recomputable" | "missing_stored_value";
+  integrity?: EvidenceIntegrity;
   recomputed_value?: number | null;
   threshold_status?: string;
   needs_review: boolean;
@@ -204,7 +218,7 @@ interface RequestOptions extends RequestInit {
    * Whether a 401 from this route means "the session cookie is missing or
    * expired" (SessionExpiredError) -- true for every route this app calls
    * EXCEPT /api/login. /api/login's own 401 means "wrong email or password"
-   * (index.mjs's handleLogin returns it directly, never through withAuth,
+   * (frontend/index.mjs's handleLogin returns it directly, never through withAuth,
    * for a plain login failure) -- a real, distinct case, not a session that
    * ever existed to expire. Conflating the two was a real bug caught live
    * while verifying the auth flow (2026-09-22): every wrong-password attempt
@@ -286,8 +300,9 @@ export function createJob(ticket: string): Promise<CreateJobResponse> {
   return postJson<CreateJobResponse>("/api/jobs", { ticket });
 }
 
-export function getJob(jobId: string): Promise<JobStatusResponse> {
-  return request<JobStatusResponse>(`/api/jobs/${encodeURIComponent(jobId)}`, { method: "GET" });
+/** `signal` lets the poller abandon an in-flight request when the screen unmounts. */
+export function getJob(jobId: string, options?: { signal?: AbortSignal }): Promise<JobStatusResponse> {
+  return request<JobStatusResponse>(`/api/jobs/${encodeURIComponent(jobId)}`, { method: "GET", signal: options?.signal });
 }
 
 /** Records a human review of the DRAFT (never a credit decision). The server re-validates everything. */

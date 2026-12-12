@@ -1,6 +1,7 @@
+import { useId } from "react";
 import { motion } from "framer-motion";
 import type { JobStatus } from "@/lib/api";
-import { GLASS_CARD } from "@/lib/ui";
+import { GLASS_CARD, VIEW_HEADING } from "@/lib/ui";
 
 const STEPS: { key: JobStatus; label: string }[] = [
   { key: "uploaded", label: "Uploaded" },
@@ -10,24 +11,41 @@ const STEPS: { key: JobStatus; label: string }[] = [
 ];
 const STEP_ORDER = STEPS.map((s) => s.key);
 
+/** Plain-language status for the badge and the screen-reader announcement. */
+export const STATUS_TEXT: Record<JobStatus, string> = {
+  uploaded: "Documents uploaded — waiting to start",
+  extracting: "Extracting figures from the documents",
+  drafting: "Drafting the credit memo",
+  done: "Draft ready",
+  error: "The job failed",
+};
+
 interface StatusPanelProps {
   jobId: string;
   status: JobStatus;
+  /** The last status check failed transiently and is being retried. */
+  reconnecting: boolean;
 }
 
-export function StatusPanel({ jobId, status }: StatusPanelProps) {
+export function StatusPanel({ jobId, status, reconnecting }: StatusPanelProps) {
+  const headingId = useId();
   const currentIdx = STEP_ORDER.indexOf(status);
+  const statusText = STATUS_TEXT[status] ?? status;
 
   return (
-    <section className="w-full max-w-lg text-center">
-      <h2 className="mb-4 text-lg font-semibold text-slate-50">Processing</h2>
+    <section className="w-full max-w-lg text-center" aria-labelledby={headingId}>
+      <h2 id={headingId} tabIndex={-1} data-view-heading="" className={VIEW_HEADING}>
+        Processing
+      </h2>
 
       <div className={GLASS_CARD}>
-        <p className="font-mono text-xs text-slate-500">
-          Job <span className="text-slate-400">{jobId}</span>
+        <p className="font-mono text-xs text-slate-400">
+          Job <span className="text-slate-300">{jobId}</span>
         </p>
 
-        <div className="mt-4 flex items-center justify-center gap-2">
+        {/* Polite live region (audit SBA-M7): stays mounted while the status
+            changes, so each change is announced once without interrupting. */}
+        <div aria-live="polite" aria-atomic="true" className="mt-4 flex flex-col items-center gap-2">
           <motion.span
             key={status}
             initial={{ opacity: 0, y: -4 }}
@@ -35,35 +53,39 @@ export function StatusPanel({ jobId, status }: StatusPanelProps) {
             transition={{ duration: 0.2 }}
             className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-slate-200"
           >
-            {status}
+            <span className="sr-only">Status: </span>
+            {statusText}
           </motion.span>
+          {reconnecting && (
+            <span className="text-xs text-amber-200">Connection problem — retrying the status check…</span>
+          )}
         </div>
 
-        <div className="mt-6 grid grid-cols-4 gap-2">
+        <ol className="mt-6 grid grid-cols-4 gap-2" aria-label="Progress">
           {STEPS.map((step, idx) => {
             const complete = idx < currentIdx;
             const active = idx === currentIdx;
             return (
-              <motion.div
+              <motion.li
                 key={step.key}
-                animate={{
-                  scale: active ? 1.05 : 1,
-                }}
+                aria-current={active ? "step" : undefined}
+                animate={{ scale: active ? 1.05 : 1 }}
                 transition={{ duration: 0.25 }}
                 className={[
                   "rounded-lg px-2 py-2 text-xs font-medium transition-colors duration-300",
-                  complete && "bg-emerald-500/80 text-white",
-                  active && "bg-sky-400 text-white shadow-lg shadow-sky-400/30",
-                  !complete && !active && "bg-white/5 text-slate-500",
+                  complete && "bg-emerald-700 text-white",
+                  active && "bg-sky-700 text-white shadow-lg shadow-sky-400/30",
+                  !complete && !active && "bg-white/5 text-slate-400",
                 ]
                   .filter(Boolean)
                   .join(" ")}
               >
                 {step.label}
-              </motion.div>
+                {complete && <span className="sr-only"> (complete)</span>}
+              </motion.li>
             );
           })}
-        </div>
+        </ol>
       </div>
     </section>
   );

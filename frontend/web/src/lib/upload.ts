@@ -1,10 +1,9 @@
 /*
- * Presigned upload (browser -> Supabase Storage directly), ported verbatim
- * (behavior, not styling) from ../../public/app.js's uploadWithRetry/
- * uploadAll/putToStorage. The Lambda only issues signed upload URLs
- * (POST /api/uploads) and, once every file is in Storage, records the job
- * (POST /api/jobs) -- see lib/api.ts. File bytes never go through the
- * Lambda, so the 6 MB Function URL request cap does not apply.
+ * Presigned upload (browser -> Supabase Storage directly). The API only
+ * issues signed upload URLs (POST /api/uploads) and, once every file is in
+ * Storage, records the job (POST /api/jobs) -- see lib/api.ts. File bytes
+ * never pass through the API server, so its 6 MB request-body limit
+ * (frontend/server/server.mjs) does not apply to documents.
  */
 
 export const UPLOAD_CONCURRENCY = 3;

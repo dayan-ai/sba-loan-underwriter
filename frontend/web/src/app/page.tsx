@@ -1,19 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { useSession } from "@/lib/session";
 import { useLoanJobFlow } from "@/hooks/useLoanJobFlow";
+import { useFocusOnViewChange } from "@/hooks/useFocusOnViewChange";
 import { UploadPanel } from "@/components/UploadPanel";
 import { StatusPanel } from "@/components/StatusPanel";
+import { StalledPanel } from "@/components/StalledPanel";
 import { ResultPanel } from "@/components/ResultPanel";
 import { TrialPanel } from "@/components/TrialPanel";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { FOCUS_RING } from "@/lib/ui";
 
 /*
- * The authenticated dashboard -- upload -> status -> result, ported
- * (behavior, not styling) from ../../public/app.js's #app-screen. There is
+ * The authenticated dashboard -- upload -> status -> result. There is
  * no server to redirect an unauthenticated visitor away from this route
  * (static export, no middleware) -- gating happens client-side, after
  * `status` resolves. No opaque background here: AbstractBackground (mounted
@@ -26,6 +28,9 @@ export default function Home() {
   const { status, me, signOut } = useSession();
   const [signingOut, setSigningOut] = useState(false);
   const flow = useLoanJobFlow();
+  const viewRef = useRef<HTMLDivElement>(null);
+  // Move focus to the new view's heading whenever the view changes (audit SBA-M7).
+  useFocusOnViewChange(flow.view.kind, viewRef);
 
   useEffect(() => {
     if (status === "unauthenticated") router.replace("/login");
@@ -34,7 +39,7 @@ export default function Home() {
   if (status !== "authenticated" || !me) {
     return (
       <main className="flex flex-1 items-center justify-center">
-        <p className="text-sm text-slate-400">Loading…</p>
+        <p role="status" className="text-sm text-slate-300">Loading…</p>
       </main>
     );
   }
@@ -47,22 +52,22 @@ export default function Home() {
 
   return (
     <main className="flex flex-1 flex-col">
-      <header className="flex items-center justify-between border-b border-white/10 bg-slate-950/40 px-6 py-4 backdrop-blur-md">
+      <header className="flex items-center justify-between border-b border-white/10 bg-slate-950/70 px-6 py-4 backdrop-blur-md">
         <div>
           <p className="text-sm font-semibold text-slate-50">{me.organization.name ?? "SBA Loan Pipeline"}</p>
-          <p className="text-xs text-slate-500">{me.email}</p>
+          <p className="text-xs text-slate-400">{me.email}</p>
         </div>
         <button
           type="button"
           onClick={handleSignOut}
           disabled={signingOut}
-          className="rounded-lg border border-white/10 px-3.5 py-1.5 text-sm text-slate-300 transition hover:bg-white/5 disabled:opacity-50"
+          className={`rounded-lg border border-white/10 px-3.5 py-1.5 text-sm text-slate-300 transition hover:bg-white/5 disabled:opacity-50 ${FOCUS_RING}`}
         >
           {signingOut ? "Signing out…" : "Sign out"}
         </button>
       </header>
 
-      <p className="border-b border-white/10 bg-amber-500/[0.08] px-6 py-2 text-center text-xs text-amber-200/80 backdrop-blur-md">
+      <p className="border-b border-white/10 bg-slate-950/70 bg-linear-to-r from-amber-500/[0.08] to-amber-500/[0.08] px-6 py-2 text-center text-xs text-amber-200 backdrop-blur-md">
         Prototype · demonstrate with synthetic documents only. Produces AI-assisted DRAFTS that a qualified person must
         review; it does not make or recommend credit decisions.
       </p>
@@ -81,7 +86,7 @@ export default function Home() {
        * mounting of the upload dropzone and status cards" without depending
        * on machinery that is currently broken here.
        */}
-      <div className="flex flex-1 items-start justify-center px-6 py-12">
+      <div ref={viewRef} className="flex flex-1 items-start justify-center px-6 py-12">
         <motion.div
           key={flow.view.kind}
           initial={{ opacity: 0, y: 12 }}
@@ -100,7 +105,18 @@ export default function Home() {
               onSubmit={flow.submit}
             />
           )}
-          {flow.view.kind === "status" && <StatusPanel jobId={flow.view.jobId} status={flow.view.status} />}
+          {flow.view.kind === "status" && (
+            <StatusPanel jobId={flow.view.jobId} status={flow.view.status} reconnecting={flow.view.reconnecting} />
+          )}
+          {flow.view.kind === "stalled" && (
+            <StalledPanel
+              jobId={flow.view.jobId}
+              status={flow.view.status}
+              reason={flow.view.reason}
+              onKeepWaiting={flow.keepWaiting}
+              onStartOver={flow.reset}
+            />
+          )}
           {flow.view.kind === "result" && <ResultPanel job={flow.view.job} onNewJob={flow.reset} />}
           {flow.view.kind === "trial" && <TrialPanel />}
           {flow.view.kind === "error" && <ErrorPanel message={flow.view.message} onRetry={flow.reset} />}
