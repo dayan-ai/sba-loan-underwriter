@@ -39,11 +39,11 @@
 
 | Step | AI? | Guard |
 |---|---|---|
-| Reading borrower PDFs into fields | Yes (Claude) | JSON Schema tool call; nullable fields; `fields_needing_review`; injection guards; numeric coercion log |
-| Financial arithmetic (EBITDA, DSCR, LTV) | **No** | Code, plus an independent recomputation in the review layer |
+| Reading borrower PDFs into fields | Yes (Claude) | JSON Schema tool call; nullable fields; `fields_needing_review`; injection guards; recursive schema validation and strict numeric coercion, both surfaced as review flags; a truncated response blocks acceptance |
+| Financial arithmetic (EBITDA, DSCR, LTV) | **No** — one exception | Code, plus an independent recomputation in the review layer. Exception: with no monthly debt payment figure, the annual debt service the model states is used; the ledger labels it `extracted` / `stated_not_recomputable`, a warning must be acknowledged and no DSCR threshold comparison is shown |
 | Thresholds (DSCR minimum, max LTV) | **No** | `config/underwriting-config.json` with provenance; the model's values are overwritten |
 | Memo figures, names, dates | **No** | Deterministic template tokens |
-| Summary / strengths / weaknesses prose | Yes (Groq or Claude) | Locked data only; numeric fact-check; decision/compliance/prohibited-basis screens |
+| Summary / strengths / weaknesses prose | Yes (Groq in production; Claude path experimental) | Locked data only; `temperature 0` and a token cap; shape normalisation (text only, capped); precision-aware figure fact-check; decision/compliance/prohibited-basis screens; a cut-off response blocks acceptance |
 | Accept / reject the draft | **No — a person** | Review API, acknowledgements, attestation |
 | Credit decision | **Not in this system** | — |
 
@@ -51,15 +51,25 @@
 
 | Module | Responsibility |
 |---|---|
-| `evidence.mjs` | Evidence ledger: provenance per figure, formula and inputs for computed figures, independent recomputation (`consistent` / `mismatch`), threshold provenance; neutral threshold observations (withheld for mismatched figures) |
+| `evidence.mjs` | Evidence ledger: provenance per figure, formula and inputs for computed figures, independent recomputation (`consistent` / `mismatch` / `stated_not_recomputable`), `unverified_inputs` for figures built on a stated value, threshold provenance; neutral threshold observations (withheld for mismatched figures and for figures that rest on a stated value) |
 | `validation.mjs` | Plausibility of extracted values (non-positive loan amount → blocker; negative amounts, percentages out of range, ownership > 100 %, credit score out of range, PFS that does not reconcile, LTV > 100 %, unusual DSCR or rate, projection-based financials → warnings) |
 | `screens.mjs` | Prohibited-basis references in the narrative (output) and in borrower-derived text (input); decision language; compliance claims; a schema guard that fails if a protected-characteristic field is ever added |
-| `index.mjs` | Packet assembly, flags (blocker / warning / info), uncertainty heuristic, fingerprint, review-submission rules, stale-review detection |
+| `index.mjs` | Packet assembly, flags (blocker / warning / info) including pipeline diagnostics (`_pipeline.validation`, `_narrative_issues`) and the other-income sign-convention warning, uncertainty heuristic, fingerprint, review-submission rules, stale-review detection |
 | `report.mjs` | Markdown rendering (used for `examples/*.review-report.md`) |
 
 Every function is pure and never mutates its input; the packet is recomputed on read, so it always
-reflects current code and data. The packet's **fingerprint** (FNV-1a over flag ids and figure values)
-is stored with each review; if the draft later changes, the stored review is reported as stale.
+reflects current code and data. The packet's **fingerprint** is SHA-256 over a canonical (key-sorted)
+JSON of the whole stored draft plus the flag ids and the evidence ledger; a submission must carry it
+and is refused if it differs. A stored review whose fingerprint no longer matches the rebuilt packet is
+reported as stale — this covers any change to the stored draft and any change in what the review layer
+derives from it (so a code update can also mark older reviews stale). Reviews recorded with the earlier
+8-hex FNV fingerprint remain in the table and show as stale.
+
+**Re-runs.** The workflow's first step claims the job atomically (`PATCH … status=eq.uploaded →
+extracting`); a replayed or duplicated webhook claims nothing and stops before any AI call, so it cannot
+re-bill the models or overwrite a draft that has been reviewed. Nothing else in the system rewrites
+`draft_memo_json`; an operator with the service-role key still can, and the fingerprint is what would
+expose that.
 
 ## Data model (review-related)
 
@@ -70,6 +80,19 @@ loan_job_reviews id, job_id → loan_jobs, org_id, reviewed_by (default auth.uid
                  {draft_accepted, changes_requested, draft_rejected}, notes (≤ 4000),
                  acknowledged_flags (jsonb array), packet_fingerprint, created_at (default now())
 ```
+
+## Resilience and observability
+
+- **Model calls:** n8n retries a failed Anthropic or Groq call (429, 5xx, network error, timeout) up to
+  3 attempts, 5 s apart; the 10-minute per-attempt timeout is unchanged. After the last attempt the job
+  is marked `error` by "Mark Job Failed".
+- **Stalled jobs:** `GET /api/jobs/:id` returns `stalled: true` when a job has sat at
+  `extracting`/`drafting` longer than `JOB_STALL_MINUTES` (default 45 — above the worst case of the
+  retries). It only reports; it does not change the row.
+- **Logs:** the Express host writes one JSON access-log line per request (timestamp, `X-Request-Id`,
+  method, path without query, status, latency, pseudonymous user) and a `review_submitted` audit line.
+  Clients receive generic error messages with the request id; upstream details are logged under it.
+  Bodies, notes, file names, emails, cookies and tokens are never logged.
 
 ## Trust boundaries
 

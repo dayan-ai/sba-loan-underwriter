@@ -30,7 +30,10 @@ still need before using anything like it with real applicants.
 | Accepting a draft also requires an attestation that the flagged items were checked against the source documents and that this is not a credit decision | `review/index.mjs`, `ReviewPanel.tsx` |
 | Review outcomes describe the draft only: `draft_accepted`, `changes_requested`, `draft_rejected` — enforced by a database CHECK constraint | `supabase/schema.sql` |
 | Reviews are append-only; who and when are set by the database, not the browser | `supabase/schema.sql` (tested in `selftest-rls.mjs`) |
-| A review made on an earlier version of the draft is shown as stale | packet fingerprint |
+| A review is bound to the exact draft it was made against (SHA-256 over the whole stored draft, flags and evidence; required on submission), and is shown as stale if the rebuilt packet differs | `review/index.mjs` |
+| A replayed pipeline trigger cannot overwrite a draft: the workflow claims a job only while it is `uploaded` | `n8n/build-workflow.mjs` ("Load Job") |
+| A figure the model stated but code could not recompute (an annual debt service with no monthly payments) is labelled as extracted, must be acknowledged, and is never compared against a threshold | `review/evidence.mjs` |
+| Pipeline diagnostics (schema mismatches, coerced or nulled values, reshaped narrative, truncated responses) become flags; a truncated response blocks acceptance | `review/index.mjs` |
 
 ## Fair-lending considerations
 
