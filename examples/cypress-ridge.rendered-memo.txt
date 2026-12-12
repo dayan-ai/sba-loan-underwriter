@@ -1,0 +1,102 @@
+SBA LOAN CREDIT MEMORANDUM — AI-ASSISTED DRAFT (not a credit decision; requires review by a qualified underwriter)
+(generic reference template — a lender supplies its own branded template; see
+ n8n/PLACEHOLDER_REFERENCE.md for the token list)
+
+Borrower: Cypress Ridge Dental, PLLC
+Date prepared: [NOT FOUND — see extraction_meta.fields_needing_review] | Underwriter: [NOT FOUND — see extraction_meta.fields_needing_review] | Loan officer: [NOT FOUND — see extraction_meta.fields_needing_review]
+
+1. REQUEST SUMMARY
+Amount requested: $1,160,000 | Purpose: purchase
+Property: 8814 Winford Trace, Katy, TX 77494
+Industry: 621210 Offices of Dentists
+
+AI-drafted summary: Cypress Ridge Dental, PLLC requests a $1,160,000 SBA 7(a) loan to purchase its owner‑occupied dental office at 8814 Winford Trace, Katy, TX, with unlimited guarantees from both shareholders.
+
+2. PROPOSED LOAN TERMS
+Maturity 25 years | Amortization 25 years
+Rate: WSJ Prime + 2.75% (floor 6.00%); current 8.50%
+Fee: 1.00% | Repayment: Monthly principal and interest, level payment
+
+3. CASH FLOW AND DEBT SERVICE COVERAGE
+Basis: historical_tax_returns (No Activity Letter: No)
+Revenue $2,840,000 | Operating expenses $2,315,000 | Net income $525,000
+Add-backs: depreciation $96,000, interest $34,000, amortization $0; other income/(expense) ($15,000)
+Owner distributions $180,000
+EBITDA before distributions $640,000 | after distributions $460,000
+Debt service: $40,000 per month, $480,000 per year
+DSCR before distributions 1.33 | DSCR after distributions 0.96 | configured minimum 1.20 (at or above: No)
+Stress tests stated in the documents: Not stress-tested in source documents.
+
+4. COLLATERAL AND LOAN-TO-VALUE
+• 4,200 sf single-tenant dental office building, built 2004, 100% owner-occupied on completion, located at 8814 Winford Trace, Katy, TX 77494
+Purchase price $1,600,000 | Appraised value $1,675,000
+Loan-to-value 72.50% | configured maximum [NOT FOUND — see extraction_meta.fields_needing_review]
+
+5. GUARANTORS
+Figures as extracted from each guarantor's personal financial statement:
+
+  1. Marcus T. Whitfield, DDS (guaranty: Unlimited)
+     Net worth $2,090,000 | Liquidity $412,000 | Credit score 748
+     Affiliated interests disclosed: No
+
+  2. Priya Raghunathan, DDS (guaranty: Unlimited)
+     Net worth $735,000 | Liquidity $188,500 | Credit score 715
+     Affiliated interests disclosed: Yes
+
+  3.  (guaranty: )
+     Net worth  | Liquidity  | Credit score 
+     Affiliated interests disclosed: 
+
+  4.  (guaranty: )
+     Net worth  | Liquidity  | Credit score 
+     Affiliated interests disclosed: 
+
+1. Marcus T. Whitfield, DDS — Net worth $2,090,000, Liquidity $412,000
+2. Priya Raghunathan, DDS — Net worth $735,000, Liquidity $188,500 [has affiliated entities — see review]
+
+6. PROGRAM ELIGIBILITY OBSERVATIONS
+Size standard appears met: [NOT FOUND — see extraction_meta.fields_needing_review] | Eligible industry: Yes
+Citizenship / residency confirmed: Yes | HVCRE applicable: No
+Notes: Loan request summary states both shareholders are U.S. citizens and reports 21 FTE employees; no SBA Form 1919 or affiliate financials were provided to independently verify size standard against the applicable NAICS 621210 threshold.
+
+7. STRENGTHS AND WEAKNESSES (AI-DRAFTED, VERIFY BEFORE USE)
+Strengths:
+• FY2025 total revenue of $2,840,000 and net income of $525,000 are reported in the financial statements.
+• Both guarantors have consumer credit scores above 700 (Whitfield 748, Raghunathan 715).
+• Combined guarantor net worth exceeds $2.8 million (Whitfield $2,090,000 + Raghunathan $735,000).
+• Appraised value of $1,675,000 exceeds the purchase price of $1,600,000.
+
+Weaknesses:
+• Debt service coverage ratio (DSCR) of 0.9583 is below the configured minimum requirement of 1.2.
+• Collateral LTV is 72.5% but the maximum LTV allowed percentage is not supplied (null).
+• Number of months used for financial analysis is missing (null).
+• Other income/(expense) of -$15,000 is recorded, reducing profitability.
+• Guarantor Priya Raghunathan reports a contingent liability of $150,000 that is not incorporated into the analysis.
+• No SBA Form 1919 or affiliate financial statements were provided to verify the NAICS 621210 size standard.
+• Affiliated entity information for guarantor Priya Raghunathan is marked as present but not detailed.
+• Rental property schedules are referenced in guarantor personal financial statements but lack Schedule E gross rent/expense breakdowns.
+
+8. OPEN ITEMS FOR THE REVIEWER
+Extraction confidence: medium
+Fields marked uncertain:
+• financial_analysis.number_of_months
+• financial_analysis.other_income_expenses
+• collateral.max_ltv_allowed_pct
+• eligibility_checks.size_standard_appears_met
+• guarantors.1.has_affiliated_entities
+• financial_analysis.dscr_minimum_required (configured value: 1.2, applied downstream)
+• collateral.max_ltv_allowed_pct (not supplied in configuration)
+• guarantors.1.rental_properties (PFS references real estate asset only, no Schedule E gross rents/expenses breakdown provided)
+• guarantors.0.rental_properties (PFS references real estate asset only, no Schedule E gross rents/expenses breakdown provided)
+
+Source documents:
+• 2023-form-1120s-cypress-ridge.pdf
+• 2024-form-1120s-cypress-ridge.pdf
+• 2025-form-1120s-cypress-ridge.pdf
+• business-financials-2023-2025.pdf
+• loan-request-summary.pdf
+• pfs-raghunathan.pdf
+• pfs-whitfield.pdf
+
+Closing requirements stated in the documents:
+None specified.

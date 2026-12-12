@@ -1,0 +1,59 @@
+{
+  "_note": "Expected extraction for the Cypress Ridge (historical tax returns) case.",
+  "loan_type": "sba_7a_real_estate",
+  "borrower_financial_basis": {
+    "basis": "historical_tax_returns"
+  },
+  "loan_summary": {
+    "borrower_legal_name": "Cypress Ridge Dental, PLLC",
+    "loan_amount_requested": 1160000,
+    "property_address": "8814 Winford Trace, Katy, TX 77494",
+    "naics_code": "621210"
+  },
+  "financial_analysis": {
+    "total_revenue": 2840000,
+    "total_operating_expenses": 2315000,
+    "net_income": 525000,
+    "depreciation": 96000,
+    "interest_expense": 34000,
+    "amortization": 0,
+    "other_income_expenses": -15000,
+    "distributions": 180000,
+    "monthly_debt_payment_total": 40000,
+    "annual_debt_service": 480000,
+    "ebitda_before_distributions": 640000,
+    "ebitda_after_distributions": 460000,
+    "dscr": 0.9583,
+    "dscr_before_distributions": 1.3333,
+    "dscr_minimum_required": 1.2,
+    "dscr_meets_minimum": false
+  },
+  "collateral": {
+    "appraised_value": 1675000,
+    "purchase_price": 1600000,
+    "ltv_pct": 72.5,
+    "max_ltv_allowed_pct": null
+  },
+  "guarantors": [
+    {
+      "name": "Marcus T. Whitfield, DDS",
+      "liquidity": 412000,
+      "total_assets": 3180000,
+      "total_liabilities": 1090000,
+      "net_worth": 2090000,
+      "contingent_debt": 0,
+      "credit_score": 748,
+      "has_affiliated_entities": false
+    },
+    {
+      "name": "Priya Raghunathan, DDS",
+      "liquidity": 188500,
+      "total_assets": 1240000,
+      "total_liabilities": 505000,
+      "net_worth": 735000,
+      "contingent_debt": 150000,
+      "credit_score": 715,
+      "has_affiliated_entities": true
+    }
+  ]
+}

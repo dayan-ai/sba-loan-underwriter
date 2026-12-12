@@ -1,0 +1,199 @@
+"use client";
+
+/*
+ * Orchestrates the whole upload -> status -> result flow, ported (behavior,
+ * not styling) from ../../public/app.js. One hook, five views -- the same
+ * five app.js switches between with showViews({...}): upload, status,
+ * result, trial (the daily-limit screen), error. See lib/api.ts for the
+ * typed requests and lib/upload.ts for the presigned-upload mechanics this
+ * calls into.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  ApiError,
+  DAILY_LIMIT_ERROR_CODE,
+  SessionExpiredError,
+  createJob,
+  createUploadTickets,
+  getJob,
+  type JobStatus,
+  type JobStatusResponse,
+} from "@/lib/api";
+import { fmtBytes, uploadAll } from "@/lib/upload";
+
+const POLL_INTERVAL_MS = 3000;
+
+export type FlowView =
+  | { kind: "upload" }
+  | { kind: "status"; jobId: string; status: JobStatus }
+  | { kind: "result"; job: JobStatusResponse }
+  | { kind: "trial" }
+  | { kind: "error"; message: string };
+
+export interface UploadProgress {
+  text: string;
+  percent: number;
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : "Something went wrong.";
+}
+
+export function useLoanJobFlow() {
+  const router = useRouter();
+
+  const [view, setView] = useState<FlowView>({ kind: "upload" });
+  const [files, setFiles] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false); // true from Process click until the job exists (or the attempt fails)
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<UploadProgress | null>(null);
+
+  // Leaving mid-upload would silently abandon the files already sent.
+  useEffect(() => {
+    if (!busy) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [busy]);
+
+  const addFiles = useCallback(
+    (incoming: FileList | File[]) => {
+      if (busy) return;
+      setFiles((prev) => prev.concat(Array.from(incoming)));
+      setUploadError(null);
+    },
+    [busy],
+  );
+
+  const removeFile = useCallback(
+    (index: number) => {
+      if (busy) return;
+      setFiles((prev) => prev.filter((_, i) => i !== index));
+      setUploadError(null);
+    },
+    [busy],
+  );
+
+  const reset = useCallback(() => {
+    setFiles([]);
+    setUploadError(null);
+    setProgress(null);
+    setView({ kind: "upload" });
+  }, []);
+
+  const submit = useCallback(async () => {
+    if (files.length === 0 || busy) return;
+    setBusy(true);
+    setUploadError(null);
+    const selected = files.slice();
+    try {
+      setProgress({ text: "Preparing upload…", percent: 0 });
+      const issued = await createUploadTickets(selected.map((f) => ({ filename: f.name, size: f.size })));
+      if (!Array.isArray(issued.uploads) || issued.uploads.length !== selected.length) {
+        throw new Error("Unexpected response while preparing the upload.");
+      }
+
+      await uploadAll(selected, issued.uploads, (loaded, total, done) => {
+        setProgress({
+          text:
+            `Uploading ${fmtBytes(loaded)} of ${fmtBytes(total)} — ` +
+            `${done} of ${selected.length} ${selected.length === 1 ? "file" : "files"}`,
+          percent: total ? (loaded / total) * 100 : 100,
+        });
+      });
+
+      // Every file is in Storage; only now is the job created and the pipeline started.
+      setProgress({ text: "Starting analysis…", percent: 100 });
+      const job = await createJob(issued.ticket);
+
+      setFiles([]);
+      setView({ kind: "status", jobId: job.job_id, status: "uploaded" });
+    } catch (err) {
+      if (err instanceof SessionExpiredError) {
+        router.replace("/login");
+        return;
+      }
+      setUploadError(errorMessage(err));
+    } finally {
+      setBusy(false);
+      setProgress(null);
+    }
+  }, [files, busy, router]);
+
+  // --- status polling --------------------------------------------------------
+
+  const activeJobId = view.kind === "status" ? view.jobId : null;
+  // Kept in sync in its own effect, never written during render (a real
+  // lint finding from this project's react-hooks/refs rule, not noise --
+  // mutating a ref mid-render breaks the purity the React Compiler assumes).
+  // This avoids the polling effect below depending on `router` directly,
+  // which has no documented identity-stability guarantee and would restart
+  // the poll loop on every re-render if it isn't stable.
+  const routerRef = useRef(router);
+  useEffect(() => {
+    routerRef.current = router;
+  });
+
+  useEffect(() => {
+    if (activeJobId === null) return;
+    const jobId = activeJobId;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    async function poll() {
+      let data: JobStatusResponse;
+      try {
+        data = await getJob(jobId);
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof SessionExpiredError) {
+          routerRef.current.replace("/login");
+          return;
+        }
+        setView({ kind: "error", message: err instanceof ApiError ? err.message : "Could not check status." });
+        return;
+      }
+      if (cancelled) return;
+
+      if (data.status === "error") {
+        if (data.error_code === DAILY_LIMIT_ERROR_CODE) {
+          setView({ kind: "trial" });
+        } else {
+          setView({ kind: "error", message: data.error_message || "The job failed." });
+        }
+        return;
+      }
+
+      if (data.status === "done") {
+        setView({ kind: "result", job: data });
+        return;
+      }
+
+      setView({ kind: "status", jobId, status: data.status });
+      timer = setTimeout(poll, POLL_INTERVAL_MS);
+    }
+
+    poll();
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [activeJobId]);
+
+  return {
+    view,
+    files,
+    busy,
+    uploadError,
+    progress,
+    addFiles,
+    removeFile,
+    submit,
+    reset,
+  };
+}

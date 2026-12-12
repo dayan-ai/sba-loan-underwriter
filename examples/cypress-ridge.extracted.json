@@ -1,0 +1,252 @@
+{
+  "loan_type": "sba_7a_real_estate",
+  "borrower_financial_basis": {
+    "basis": "historical_tax_returns",
+    "no_activity_letter_present": false,
+    "projected_first_year_net_income": null,
+    "projection_years_provided": null
+  },
+  "loan_summary": {
+    "borrower_legal_name": "Cypress Ridge Dental, PLLC",
+    "date_prepared": null,
+    "loan_amount_requested": 1160000,
+    "loan_officer": null,
+    "loan_purpose": "purchase",
+    "naics_code": "621210",
+    "naics_description": "Offices of Dentists",
+    "property_address": "8814 Winford Trace, Katy, TX 77494",
+    "underwriter_of_record": null,
+    "business_type": "dental/medical office"
+  },
+  "principal_ownership": [
+    {
+      "name": "Marcus T. Whitfield, DDS",
+      "ownership_pct": 70,
+      "role": "Shareholder",
+      "us_citizen_or_permanent_resident": true
+    },
+    {
+      "name": "Priya Raghunathan, DDS",
+      "ownership_pct": 30,
+      "role": "Shareholder",
+      "us_citizen_or_permanent_resident": true
+    }
+  ],
+  "guarantors": [
+    {
+      "name": "Marcus T. Whitfield, DDS",
+      "guaranty_type": "Unlimited",
+      "credit_score": 748,
+      "net_worth": 2090000,
+      "total_assets": 3180000,
+      "total_liabilities": 1090000,
+      "liquidity": 412000,
+      "contingent_debt": 0,
+      "net_cash_available_to_service_debt": null,
+      "has_affiliated_entities": false,
+      "ofac_status": null,
+      "sam_gov_status": null,
+      "rental_properties": [],
+      "pfs_detail": {
+        "asset_items": [
+          {
+            "description": "Real estate (see Section 4)",
+            "amount": 1749000
+          },
+          {
+            "description": "Retirement accounts",
+            "amount": 572400
+          },
+          {
+            "description": "Other personal property and assets",
+            "amount": 446600
+          }
+        ],
+        "liability_items": [
+          {
+            "description": "Real estate mortgages payable",
+            "amount": 850200
+          },
+          {
+            "description": "Installment accounts (auto and other)",
+            "amount": 119900
+          },
+          {
+            "description": "Other liabilities",
+            "amount": 119900
+          }
+        ]
+      }
+    },
+    {
+      "name": "Priya Raghunathan, DDS",
+      "guaranty_type": "Unlimited",
+      "credit_score": 715,
+      "net_worth": 735000,
+      "total_assets": 1240000,
+      "total_liabilities": 505000,
+      "liquidity": 188500,
+      "contingent_debt": 150000,
+      "net_cash_available_to_service_debt": null,
+      "has_affiliated_entities": true,
+      "ofac_status": null,
+      "sam_gov_status": null,
+      "rental_properties": [],
+      "pfs_detail": {
+        "asset_items": [
+          {
+            "description": "Real estate (see Section 4)",
+            "amount": 682000
+          },
+          {
+            "description": "Retirement accounts",
+            "amount": 223200
+          },
+          {
+            "description": "Other personal property and assets",
+            "amount": 146300
+          }
+        ],
+        "liability_items": [
+          {
+            "description": "Real estate mortgages payable",
+            "amount": 393900
+          },
+          {
+            "description": "Installment accounts (auto and other)",
+            "amount": 55550
+          },
+          {
+            "description": "Other liabilities",
+            "amount": 55550
+          }
+        ]
+      }
+    }
+  ],
+  "financial_analysis": {
+    "total_revenue": 2840000,
+    "total_operating_expenses": 2315000,
+    "net_income": 525000,
+    "depreciation": 96000,
+    "interest_expense": 34000,
+    "amortization": 0,
+    "distributions": 180000,
+    "other_income_expenses": -15000,
+    "monthly_debt_payment_total": 40000,
+    "number_of_months": null,
+    "annual_debt_service": 480000,
+    "ebitda_before_distributions": 640000,
+    "ebitda_after_distributions": 460000,
+    "dscr": 0.9583,
+    "dscr_before_distributions": 1.3333,
+    "dscr_minimum_required": 1.2,
+    "dscr_meets_minimum": false,
+    "stress_test_notes": []
+  },
+  "collateral": {
+    "purchase_price": 1600000,
+    "appraised_value": 1675000,
+    "ltv_pct": 72.5,
+    "max_ltv_allowed_pct": null,
+    "collateral_description": [
+      "4,200 sf single-tenant dental office building, built 2004, 100% owner-occupied on completion, located at 8814 Winford Trace, Katy, TX 77494"
+    ]
+  },
+  "loan_structure": {
+    "amortization_years": 25,
+    "current_rate_pct": 8.5,
+    "interest_rate_base": "WSJ Prime",
+    "interest_rate_floor_pct": 6,
+    "interest_rate_margin_pct": 2.75,
+    "maturity_years": 25,
+    "origination_fee_pct": 1,
+    "repayment_schedule": "Monthly principal and interest, level payment"
+  },
+  "eligibility_checks": {
+    "citizenship_status_confirmed": true,
+    "eligible_industry": true,
+    "hvcre_applicable": false,
+    "size_standard_appears_met": null,
+    "notes": "Loan request summary states both shareholders are U.S. citizens and reports 21 FTE employees; no SBA Form 1919 or affiliate financials were provided to independently verify size standard against the applicable NAICS 621210 threshold."
+  },
+  "narrative_support": {
+    "regarding_summary": "Cypress Ridge Dental, PLLC requests a $1,160,000 SBA 7(a) loan to purchase its currently leased, owner-occupied dental office at 8814 Winford Trace, Katy, TX, guaranteed on an unlimited basis by both shareholders.",
+    "strengths": [
+      "Business revenue grew from $2,410,000 (FY2023) to $2,840,000 (FY2025), and net income grew from $398,000 to $525,000 over the same period per filed Forms 1120S and reviewed financial statements.",
+      "Both guarantors report consumer credit scores above 700 (Whitfield 748, Raghunathan 715) as of December 2025.",
+      "Combined guarantor net worth exceeds $2.8 million ($2,090,000 plus $735,000) per the individual PFS documents.",
+      "Appraised value of $1,675,000 exceeds the contract purchase price of $1,600,000."
+    ],
+    "weaknesses": [
+      "FY2025 shareholder distributions of $180,000 were taken for the first time after two prior years of $0 distributions, per the business financial statements and Schedule K-1s.",
+      "FY2025 reflects a stated one-time, non-recurring relocation expense of $15,000 (Note 4), which reduces reported other income/(expense) for that year only.",
+      "Priya Raghunathan, DDS discloses a 55% interest in Raghunathan Ortho Partners, LLC and a $150,000 contingent liability as endorser/co-maker, neither of which has been aggregated into this analysis per pilot scope.",
+      "No SBA Form 1919 or affiliate financial statements were provided to independently confirm the SBA size standard for NAICS 621210."
+    ]
+  },
+  "closing_requirements": [],
+  "extraction_meta": {
+    "source_documents": [
+      "2023-form-1120s-cypress-ridge.pdf",
+      "2024-form-1120s-cypress-ridge.pdf",
+      "2025-form-1120s-cypress-ridge.pdf",
+      "business-financials-2023-2025.pdf",
+      "loan-request-summary.pdf",
+      "pfs-raghunathan.pdf",
+      "pfs-whitfield.pdf"
+    ],
+    "extraction_date": "2026-08-27T17:35:14.836Z",
+    "overall_confidence": "medium",
+    "fields_needing_review": [
+      "financial_analysis.number_of_months",
+      "financial_analysis.other_income_expenses",
+      "collateral.max_ltv_allowed_pct",
+      "eligibility_checks.size_standard_appears_met",
+      "guarantors.1.has_affiliated_entities",
+      "financial_analysis.dscr_minimum_required (configured value: 1.2, applied downstream)",
+      "collateral.max_ltv_allowed_pct (not supplied in configuration)",
+      "guarantors.1.rental_properties (PFS references real estate asset only, no Schedule E gross rents/expenses breakdown provided)",
+      "guarantors.0.rental_properties (PFS references real estate asset only, no Schedule E gross rents/expenses breakdown provided)"
+    ]
+  },
+  "calculation_notes": [
+    "max_ltv_allowed_pct is null by design: no lender policy value is configured (see config/underwriting-config.json). No LTV comparison is asserted."
+  ],
+  "_pipeline": {
+    "source_files": [
+      "2023-form-1120s-cypress-ridge.pdf",
+      "2024-form-1120s-cypress-ridge.pdf",
+      "2025-form-1120s-cypress-ridge.pdf",
+      "business-financials-2023-2025.pdf",
+      "loan-request-summary.pdf",
+      "pfs-raghunathan.pdf",
+      "pfs-whitfield.pdf"
+    ],
+    "validation": {
+      "schema_issues": [],
+      "coercions": [],
+      "warnings": []
+    },
+    "api_meta": {
+      "model": "claude-sonnet-5",
+      "stop_reason": "tool_use",
+      "usage": {
+        "input_tokens": 29251,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        },
+        "output_tokens": 3091,
+        "output_tokens_details": {
+          "thinking_tokens": 0
+        },
+        "service_tier": "standard",
+        "inference_geo": "global"
+      },
+      "elapsed_seconds": 27.8
+    }
+  }
+}

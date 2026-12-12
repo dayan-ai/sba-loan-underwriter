@@ -1,0 +1,19 @@
+{
+  "name": "sba-loan-underwriter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI-assisted SBA 7(a) credit-memo drafting with human-in-the-loop review. Prototype; not a lending decision system.",
+  "license": "MIT",
+  "author": "Muhammad Dayan",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node scripts/selftest.mjs && node scripts/selftest-review.mjs && node scripts/selftest-uploads.mjs && node scripts/selftest-rls.mjs && node scripts/demo-review.mjs --check",
+    "test:server": "node scripts/selftest-server.mjs",
+    "demo": "node scripts/demo-review.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3"
+  }
+}

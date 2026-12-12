@@ -1,0 +1,684 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SBA 7(a) Loan Extraction Schema (draft data for human review)",
+  "description": "Structured extraction target for the AI extraction step. Every field is nullable — if a value cannot be determined with confidence from the source documents, set it to null and add its path to extraction_meta.fields_needing_review. Never guess a number.",
+  "type": "object",
+  "required": [
+    "loan_type",
+    "extraction_meta",
+    "loan_summary",
+    "guarantors",
+    "financial_analysis",
+    "collateral"
+  ],
+  "properties": {
+    "loan_type": {
+      "type": "string",
+      "enum": [
+        "sba_7a_real_estate",
+        "sba_7a_other",
+        "sba_504",
+        "other"
+      ],
+      "description": "Loan program this file appears to be. The pipeline is designed and tested for sba_7a_real_estate (SBA 7(a) loans secured by commercial real estate); other values are recorded for the reviewer, not processed differently."
+    },
+    "extraction_meta": {
+      "type": "object",
+      "required": [
+        "source_documents",
+        "extraction_date",
+        "overall_confidence",
+        "fields_needing_review"
+      ],
+      "properties": {
+        "source_documents": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Filenames actually used for this extraction."
+        },
+        "extraction_date": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "overall_confidence": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "fields_needing_review": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Dot-path of every field the model was not confident about, e.g. 'guarantors.0.credit_score'. This list drives what a human reviewer sees flagged."
+        }
+      }
+    },
+    "loan_summary": {
+      "type": "object",
+      "properties": {
+        "borrower_legal_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "loan_amount_requested": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "loan_purpose": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "e.g. purchase, refinance, cash-out refinance."
+        },
+        "property_address": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "naics_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "naics_description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "business_type": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The borrower's general industry/business type in plain English, e.g. daycare, hotel, gas station, restaurant, dental/medical office, retail, general. A coarser category than naics_code/naics_description; not yet used for industry-specific logic."
+        },
+        "date_prepared": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "underwriter_of_record": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "loan_officer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "principal_ownership": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ownership_pct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "us_citizen_or_permanent_resident": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "guarantors": {
+      "type": "array",
+      "description": "Each individual guarantor directly on this loan. Do NOT aggregate affiliate or global cash flow (out of scope) -- just flag when the source documents reference affiliated entities.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "guaranty_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "e.g. Unlimited, Limited $X."
+          },
+          "liquidity": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Cash plus marketable/non-retirement securities. If the PFS lists these as separate line items rather than one 'total liquid assets' row, sum them — never report the cash line alone. Excludes retirement accounts and real estate."
+          },
+          "total_assets": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "total_liabilities": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "contingent_debt": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "net_worth": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "net_cash_available_to_service_debt": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "credit_score": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ofac_status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sam_gov_status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "has_affiliated_entities": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "True if the source docs mention other business entities this guarantor owns — flag for human review rather than aggregating."
+          },
+          "pfs_detail": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Itemized PFS asset/liability line items BEYOND what liquidity/total_assets/total_liabilities/net_worth above already capture -- null if no PFS was provided. PFS forms categorize inconsistently (one combines all real estate in a single row, another splits market-value from investment real estate and adds a 'Closely Held Entities' row, a third has no real estate line at all), so this captures whatever line items the specific document shows, in the document's own words. Supplementary detail, not a replacement for the aggregate fields above -- populate both independently.",
+            "properties": {
+              "asset_items": {
+                "type": "array",
+                "description": "Every asset line item the PFS shows EXCEPT cash/marketable-securities rows (already summed into liquidity above) and any 'Total assets' row. E.g. 'Real estate', 'Retirement accounts', 'Closely Held Entities'.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The asset category exactly as the PFS describes it."
+                    },
+                    "amount": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              },
+              "liability_items": {
+                "type": "array",
+                "description": "Every liability line item the PFS shows EXCEPT any 'Total liabilities' row. E.g. 'Real estate mortgages payable', 'Installment accounts'.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "amount": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "rental_properties": {
+            "type": "array",
+            "description": "Schedule E rental real estate this guarantor holds, ONE ENTRY PER PROPERTY, matching an IRS Schedule E form's per-property columns (Rents received / Total expenses, which already includes mortgage interest and depreciation as sub-line-items). Only add an entry when gross_rents AND operating_expenses are BOTH known for that property -- if the source only shows an already-net, blended rental cash-flow figure (e.g. a Personal Cash Flow Statement's rolled-up 'Total Schedule E Cash Flow' line, a common presentation), do NOT invent a gross_rents/operating_expenses split. Instead leave rental_properties empty and flag it in fields_needing_review, naming the aggregate figure you did see. Leave the array empty (not populated with a guess) when the source documents show no rental real estate at all.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "property": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Address or description identifying the property, as the source document names it."
+                },
+                "gross_rents": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "operating_expenses": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Total expenses per Schedule E, INCLUDING the interest_expense/depreciation/amortization below as sub-components -- not in addition to them."
+                },
+                "interest_expense": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Mortgage interest portion of operating_expenses, broken out separately for a cash-flow add-back (same add-back logic as financial_analysis)."
+                },
+                "depreciation": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Depreciation portion of operating_expenses, broken out separately for a cash-flow add-back."
+                },
+                "amortization": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Amortization portion of operating_expenses, broken out separately for a cash-flow add-back."
+                },
+                "annual_debt_service": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "The property's actual annual mortgage payment (principal + interest) -- a cash-flow figure, distinct from interest_expense (the tax-deductible expense line, which excludes principal)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "loan_structure": {
+      "type": "object",
+      "properties": {
+        "maturity_years": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "amortization_years": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "interest_rate_base": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "e.g. 'WSJ Prime'."
+        },
+        "interest_rate_margin_pct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "interest_rate_floor_pct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "current_rate_pct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "origination_fee_pct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "repayment_schedule": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "financial_analysis": {
+      "type": "object",
+      "description": "Inputs come from extraction; annual_debt_service, ebitda_before_distributions, ebitda_after_distributions, dscr, dscr_before_distributions and dscr_meets_minimum are CALCULATED in code after extraction -- never trust the AI's own arithmetic for these. Conventional EBITDA-based method: EBITDA after distributions = net_income + depreciation + interest_expense + amortization + other_income_expenses - distributions; EBITDA before distributions = the same sum without subtracting distributions; each is divided by annual_debt_service (monthly_debt_payment_total x number_of_months) to give dscr and dscr_before_distributions respectively.",
+      "properties": {
+        "total_revenue": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "total_operating_expenses": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "net_income": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Bottom-line net income for the year being analyzed — most recent fiscal year, or the projection's first year when borrower_financial_basis.basis is projection_no_activity."
+        },
+        "depreciation": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Depreciation add-back. Null is treated as 0 in the DSCR calculation — legitimately absent for many small businesses."
+        },
+        "interest_expense": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Interest expense add-back. Null is treated as 0 in the DSCR calculation."
+        },
+        "amortization": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Intangible-asset amortization add-back — not the loan's own amortization period. Null is treated as 0 in the DSCR calculation."
+        },
+        "distributions": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Cash distributed to owners during the year, as a positive dollar amount (not signed). Use 0 — not null — when the documents confirm no distributions were taken. Leave null only when the documents do not address distributions at all; this suppresses the after-distributions dscr until a human confirms the figure, while dscr_before_distributions can still be computed."
+        },
+        "other_income_expenses": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Net one-time or non-operating items, signed: positive if they increased cash available for debt service, negative if they reduced it. Null is treated as 0 in the DSCR calculation."
+        },
+        "monthly_debt_payment_total": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Combined monthly principal-and-interest payment across ALL debt the borrower will carry going forward -- existing obligations that remain plus the proposed loan -- not the proposed loan alone. Use the debt schedule total when one is provided."
+        },
+        "number_of_months": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Months to annualize monthly_debt_payment_total over. Defaults to 12 in code when null; override only for an explicitly partial-year or interim financial statement."
+        },
+        "annual_debt_service": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Computed: monthly_debt_payment_total × number_of_months when both are known. Falls back to a directly source-stated annual figure otherwise, flagged as unverified against the monthly-payment method."
+        },
+        "ebitda_before_distributions": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Computed: net_income + depreciation + interest_expense + amortization + other_income_expenses (each null among these treated as 0). Numerator for dscr_before_distributions."
+        },
+        "ebitda_after_distributions": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Computed: ebitda_before_distributions − distributions. Null when distributions is null. Numerator for dscr."
+        },
+        "dscr": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Computed: ebitda_after_distributions / annual_debt_service (DSCR after distributions)."
+        },
+        "dscr_before_distributions": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Computed: ebitda_before_distributions / annual_debt_service."
+        },
+        "dscr_minimum_required": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Supplied from underwriting configuration, not extracted — do not hardcode from training knowledge."
+        },
+        "dscr_meets_minimum": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Computed: dscr >= dscr_minimum_required, evaluated on the after-distributions dscr."
+        },
+        "stress_test_notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Rate stress and EBITDA stress figures ONLY if a source document already states them. The pipeline does not compute stress scenarios itself."
+        }
+      }
+    },
+    "borrower_financial_basis": {
+      "type": "object",
+      "description": "How the borrower's business financial data was sourced. New companies with no operating history file a No Activity Letter with the IRS instead of a business tax return, and the analysis then uses a multi-year income projection instead. Guarantors always have personal tax returns regardless of which basis applies to the business.",
+      "properties": {
+        "basis": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "historical_tax_returns",
+            "projection_no_activity",
+            null
+          ],
+          "description": "historical_tax_returns: financial_analysis figures come from filed business tax returns / financial statements. projection_no_activity: financial_analysis figures come from the borrower's income projection because no business tax returns exist yet."
+        },
+        "no_activity_letter_present": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True if a No Activity Letter (or equivalent IRS confirmation of no filing history) is among the source documents."
+        },
+        "projection_years_provided": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "How many years the borrower's income projection covers — typically 3."
+        },
+        "projected_first_year_net_income": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The projection's first full year of projected net income, for reference alongside financial_analysis.net_income when basis is projection_no_activity."
+        }
+      }
+    },
+    "collateral": {
+      "type": "object",
+      "properties": {
+        "collateral_description": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "appraised_value": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "purchase_price": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ltv_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Computed: loan_amount_requested / min(appraised_value, purchase_price)."
+        },
+        "max_ltv_allowed_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Pull from current SOP reference doc, not hardcoded."
+        }
+      }
+    },
+    "eligibility_checks": {
+      "type": "object",
+      "description": "Each is a flag for human review, not an automated approve/deny signal.",
+      "properties": {
+        "size_standard_appears_met": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "eligible_industry": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hvcre_applicable": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True only if this is a construction/raw land/land development loan."
+        },
+        "citizenship_status_confirmed": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "closing_requirements": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "narrative_support": {
+      "type": "object",
+      "description": "Short factual bullet points to support memo drafting — not full paragraphs.",
+      "properties": {
+        "strengths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "weaknesses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "regarding_summary": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "1-2 sentence factual summary of the request, in the style of the memo's 'Regarding' section."
+        }
+      }
+    }
+  }
+}

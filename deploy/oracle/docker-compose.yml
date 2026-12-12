@@ -1,0 +1,148 @@
+# Production stack for a single Oracle Cloud Ampere A1 (arm64) Ubuntu VM.
+# Runbook: deploy/oracle/README.md. Settings: deploy/oracle/.env (copy
+# .env.example; Compose reads it automatically when run from this directory).
+#
+#   Caddy  :80/:443   the only published ports; TLS via Let's Encrypt
+#     APP_DOMAIN  -> web (nginx: static Next.js export, /api/* -> api)
+#                    + /supabase/storage/v1/object/upload/sign/* -> Supabase
+#     N8N_DOMAIN  -> n8n editor (webhook routes blocked publicly)
+#   api      Express host for the /api/* handler (frontend/server)
+#   n8n      the extraction/drafting workflow engine, Postgres-backed
+#   n8n-db   Postgres for n8n only
+#   Supabase is its own, separately run stack (Supabase's official self-hosting
+#   setup) on the same VM; api, n8n and Caddy reach its Kong gateway over that
+#   stack's Docker network. For Supabase Cloud instead, see the README's
+#   "Supabase Cloud instead" note.
+#
+# Every image is multi-arch (linux/amd64 + linux/arm64); web and api build
+# natively on the VM.
+
+name: sba-pipeline
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN in deploy/oracle/.env}
+      N8N_DOMAIN: ${N8N_DOMAIN:?set N8N_DOMAIN in deploy/oracle/.env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in deploy/oracle/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - n8n
+    networks: [default, supabase]
+    logging: *logging
+
+  web:
+    build:
+      context: ../../frontend/web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    logging: *logging
+
+  api:
+    build:
+      context: ../..
+      dockerfile: frontend/server/Dockerfile
+    restart: unless-stopped
+    environment:
+      SUPABASE_URL: ${SUPABASE_URL:?set SUPABASE_URL in deploy/oracle/.env}
+      SUPABASE_PUBLIC_URL: ${SUPABASE_PUBLIC_URL:?set SUPABASE_PUBLIC_URL in deploy/oracle/.env}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?set SUPABASE_ANON_KEY in deploy/oracle/.env}
+      # n8n is reached over the internal network; its webhook is not public.
+      N8N_WEBHOOK_URL: http://n8n:5678/webhook/loan-job
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:?set N8N_WEBHOOK_SECRET in deploy/oracle/.env}
+      UPLOAD_TICKET_SECRET: ${UPLOAD_TICKET_SECRET:?set UPLOAD_TICKET_SECRET in deploy/oracle/.env}
+      ALLOWED_ORIGIN: https://${APP_DOMAIN}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8787/healthz >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks: [default, supabase]
+    logging: *logging
+
+  n8n:
+    # Pinned to the version this workflow was verified on.
+    # Upgrade deliberately, after a backup.
+    image: n8nio/n8n:${N8N_VERSION:-2.33.7}
+    restart: unless-stopped
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: n8n-db
+      DB_POSTGRESDB_PORT: "5432"
+      DB_POSTGRESDB_DATABASE: n8n
+      DB_POSTGRESDB_USER: n8n
+      DB_POSTGRESDB_PASSWORD: ${N8N_DB_PASSWORD:?set N8N_DB_PASSWORD in deploy/oracle/.env}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?set N8N_ENCRYPTION_KEY in deploy/oracle/.env}
+      N8N_HOST: ${N8N_DOMAIN}
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: https
+      N8N_EDITOR_BASE_URL: https://${N8N_DOMAIN}/
+      # The public URL n8n builds its OAuth callback from. Without it (and
+      # N8N_PROXY_HOPS behind Caddy) Google OAuth redirects to localhost --
+      # a bug hit once on an earlier deployment.
+      WEBHOOK_URL: https://${N8N_DOMAIN}/
+      N8N_PROXY_HOPS: "1"
+      GENERIC_TIMEZONE: ${GENERIC_TIMEZONE:-UTC}
+      TZ: ${GENERIC_TIMEZONE:-UTC}
+      # Read by the workflow's Code nodes via $env.
+      SUPABASE_URL: ${SUPABASE_URL}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?set SUPABASE_SERVICE_ROLE_KEY in deploy/oracle/.env}
+      SUPABASE_STORAGE_BUCKET: loan-documents
+      # n8n 2.x runs Code nodes in a task runner that sees no environment
+      # variables unless allow-listed; this exact setting is what fixed it on
+      # an earlier deployment (task-runner env-access block).
+      N8N_RUNNERS_ALLOWED_ENV: SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,SUPABASE_STORAGE_BUCKET
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      n8n-db:
+        condition: service_healthy
+    networks: [default, supabase]
+    logging: *logging
+
+  n8n-db:
+    # Postgres major version pinned so backups (pg_dump) restore predictably.
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: n8n
+      POSTGRES_PASSWORD: ${N8N_DB_PASSWORD:?set N8N_DB_PASSWORD in deploy/oracle/.env}
+      POSTGRES_DB: n8n
+    volumes:
+      # Postgres 18+ images keep data under /var/lib/postgresql/<major>/.
+      - n8n_db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U n8n -d n8n"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *logging
+
+volumes:
+  caddy_data:
+  caddy_config:
+  n8n_data:
+  n8n_db_data:
+
+networks:
+  supabase:
+    external: true
+    name: ${SUPABASE_DOCKER_NETWORK:-supabase_default}

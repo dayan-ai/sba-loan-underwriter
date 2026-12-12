@@ -1,0 +1,39 @@
+{
+  "_readme": [
+    "Underwriting thresholds, passed to the model as structured config at runtime.",
+    "These are deliberately NOT baked into underwriter-system-prompt.md — the persona",
+    "stays stable while numbers change per loan type or per lender policy.",
+    "",
+    "Rule: a threshold is either supplied by the lender's own credit policy and recorded",
+    "here, or it is null. Never populate one from general knowledge of SBA rules; the SOP",
+    "gets revised and a stale number silently produces a wrong pass/fail on a real loan file.",
+    "The values below are ILLUSTRATIVE DEFAULTS for the open-source demo, not any lender's policy."
+  ],
+  "defaults": {
+    "dscr_minimum_required": 1.2,
+    "max_ltv_allowed_pct": null
+  },
+  "by_loan_type": {
+    "sba_7a_real_estate": {},
+    "sba_7a_other": {},
+    "sba_504": {},
+    "other": {}
+  },
+  "provenance": {
+    "dscr_minimum_required": {
+      "value": 1.2,
+      "status": "illustrative_default",
+      "source": "Illustrative default (a commonly used industry benchmark). Not a statement of any lender's credit policy — replace with your institution's minimum."
+    },
+    "max_ltv_allowed_pct": {
+      "value": null,
+      "status": "unset_by_design",
+      "source": "No value applied: a maximum LTV is lender/program policy.",
+      "why_not_applied": [
+        "A very low value (for example an equity-injection minimum recorded in the wrong field) would fail nearly every normal SBA 7(a) loan.",
+        "Held at null until the lender supplies its own policy figure.",
+        "See MAX_LTV_SUSPICIOUS_BELOW_PCT in n8n/lib/extraction-core.js — the pipeline refuses a max_ltv_allowed_pct at or below a sanity floor unless it is explicitly acknowledged, so a mix-up cannot ship silently."
+      ]
+    }
+  }
+}

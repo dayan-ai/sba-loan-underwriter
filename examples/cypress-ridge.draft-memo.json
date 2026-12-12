@@ -1,0 +1,604 @@
+{
+  "loan_type": "sba_7a_real_estate",
+  "borrower_financial_basis": {
+    "basis": "historical_tax_returns",
+    "no_activity_letter_present": false,
+    "projected_first_year_net_income": null,
+    "projection_years_provided": null
+  },
+  "loan_summary": {
+    "borrower_legal_name": "Cypress Ridge Dental, PLLC",
+    "date_prepared": null,
+    "loan_amount_requested": 1160000,
+    "loan_officer": null,
+    "loan_purpose": "purchase",
+    "naics_code": "621210",
+    "naics_description": "Offices of Dentists",
+    "property_address": "8814 Winford Trace, Katy, TX 77494",
+    "underwriter_of_record": null,
+    "business_type": "dental/medical office"
+  },
+  "principal_ownership": [
+    {
+      "name": "Marcus T. Whitfield, DDS",
+      "ownership_pct": 70,
+      "role": "Shareholder",
+      "us_citizen_or_permanent_resident": true
+    },
+    {
+      "name": "Priya Raghunathan, DDS",
+      "ownership_pct": 30,
+      "role": "Shareholder",
+      "us_citizen_or_permanent_resident": true
+    }
+  ],
+  "guarantors": [
+    {
+      "name": "Marcus T. Whitfield, DDS",
+      "guaranty_type": "Unlimited",
+      "credit_score": 748,
+      "net_worth": 2090000,
+      "total_assets": 3180000,
+      "total_liabilities": 1090000,
+      "liquidity": 412000,
+      "contingent_debt": 0,
+      "net_cash_available_to_service_debt": null,
+      "has_affiliated_entities": false,
+      "ofac_status": null,
+      "sam_gov_status": null,
+      "rental_properties": [],
+      "pfs_detail": {
+        "asset_items": [
+          {
+            "description": "Real estate (see Section 4)",
+            "amount": 1749000
+          },
+          {
+            "description": "Retirement accounts",
+            "amount": 572400
+          },
+          {
+            "description": "Other personal property and assets",
+            "amount": 446600
+          }
+        ],
+        "liability_items": [
+          {
+            "description": "Real estate mortgages payable",
+            "amount": 850200
+          },
+          {
+            "description": "Installment accounts (auto and other)",
+            "amount": 119900
+          },
+          {
+            "description": "Other liabilities",
+            "amount": 119900
+          }
+        ]
+      }
+    },
+    {
+      "name": "Priya Raghunathan, DDS",
+      "guaranty_type": "Unlimited",
+      "credit_score": 715,
+      "net_worth": 735000,
+      "total_assets": 1240000,
+      "total_liabilities": 505000,
+      "liquidity": 188500,
+      "contingent_debt": 150000,
+      "net_cash_available_to_service_debt": null,
+      "has_affiliated_entities": true,
+      "ofac_status": null,
+      "sam_gov_status": null,
+      "rental_properties": [],
+      "pfs_detail": {
+        "asset_items": [
+          {
+            "description": "Real estate (see Section 4)",
+            "amount": 682000
+          },
+          {
+            "description": "Retirement accounts",
+            "amount": 223200
+          },
+          {
+            "description": "Other personal property and assets",
+            "amount": 146300
+          }
+        ],
+        "liability_items": [
+          {
+            "description": "Real estate mortgages payable",
+            "amount": 393900
+          },
+          {
+            "description": "Installment accounts (auto and other)",
+            "amount": 55550
+          },
+          {
+            "description": "Other liabilities",
+            "amount": 55550
+          }
+        ]
+      }
+    }
+  ],
+  "financial_analysis": {
+    "total_revenue": 2840000,
+    "total_operating_expenses": 2315000,
+    "net_income": 525000,
+    "depreciation": 96000,
+    "interest_expense": 34000,
+    "amortization": 0,
+    "distributions": 180000,
+    "other_income_expenses": -15000,
+    "monthly_debt_payment_total": 40000,
+    "number_of_months": null,
+    "annual_debt_service": 480000,
+    "ebitda_before_distributions": 640000,
+    "ebitda_after_distributions": 460000,
+    "dscr": 0.9583,
+    "dscr_before_distributions": 1.3333,
+    "dscr_minimum_required": 1.2,
+    "dscr_meets_minimum": false,
+    "stress_test_notes": []
+  },
+  "collateral": {
+    "purchase_price": 1600000,
+    "appraised_value": 1675000,
+    "ltv_pct": 72.5,
+    "max_ltv_allowed_pct": null,
+    "collateral_description": [
+      "4,200 sf single-tenant dental office building, built 2004, 100% owner-occupied on completion, located at 8814 Winford Trace, Katy, TX 77494"
+    ]
+  },
+  "loan_structure": {
+    "amortization_years": 25,
+    "current_rate_pct": 8.5,
+    "interest_rate_base": "WSJ Prime",
+    "interest_rate_floor_pct": 6,
+    "interest_rate_margin_pct": 2.75,
+    "maturity_years": 25,
+    "origination_fee_pct": 1,
+    "repayment_schedule": "Monthly principal and interest, level payment"
+  },
+  "eligibility_checks": {
+    "citizenship_status_confirmed": true,
+    "eligible_industry": true,
+    "hvcre_applicable": false,
+    "size_standard_appears_met": null,
+    "notes": "Loan request summary states both shareholders are U.S. citizens and reports 21 FTE employees; no SBA Form 1919 or affiliate financials were provided to independently verify size standard against the applicable NAICS 621210 threshold."
+  },
+  "narrative_support": {
+    "regarding_summary": "Cypress Ridge Dental, PLLC requests a $1,160,000 SBA 7(a) loan to purchase its owner‑occupied dental office at 8814 Winford Trace, Katy, TX, with unlimited guarantees from both shareholders.",
+    "strengths": [
+      "FY2025 total revenue of $2,840,000 and net income of $525,000 are reported in the financial statements.",
+      "Both guarantors have consumer credit scores above 700 (Whitfield 748, Raghunathan 715).",
+      "Combined guarantor net worth exceeds $2.8 million (Whitfield $2,090,000 + Raghunathan $735,000).",
+      "Appraised value of $1,675,000 exceeds the purchase price of $1,600,000."
+    ],
+    "weaknesses": [
+      "Debt service coverage ratio (DSCR) of 0.9583 is below the configured minimum requirement of 1.2.",
+      "Collateral LTV is 72.5% but the maximum LTV allowed percentage is not supplied (null).",
+      "Number of months used for financial analysis is missing (null).",
+      "Other income/(expense) of -$15,000 is recorded, reducing profitability.",
+      "Guarantor Priya Raghunathan reports a contingent liability of $150,000 that is not incorporated into the analysis.",
+      "No SBA Form 1919 or affiliate financial statements were provided to verify the NAICS 621210 size standard.",
+      "Affiliated entity information for guarantor Priya Raghunathan is marked as present but not detailed.",
+      "Rental property schedules are referenced in guarantor personal financial statements but lack Schedule E gross rent/expense breakdowns."
+    ]
+  },
+  "closing_requirements": [],
+  "extraction_meta": {
+    "source_documents": [
+      "2023-form-1120s-cypress-ridge.pdf",
+      "2024-form-1120s-cypress-ridge.pdf",
+      "2025-form-1120s-cypress-ridge.pdf",
+      "business-financials-2023-2025.pdf",
+      "loan-request-summary.pdf",
+      "pfs-raghunathan.pdf",
+      "pfs-whitfield.pdf"
+    ],
+    "extraction_date": "2026-08-27T17:35:14.836Z",
+    "overall_confidence": "medium",
+    "fields_needing_review": [
+      "financial_analysis.number_of_months",
+      "financial_analysis.other_income_expenses",
+      "collateral.max_ltv_allowed_pct",
+      "eligibility_checks.size_standard_appears_met",
+      "guarantors.1.has_affiliated_entities",
+      "financial_analysis.dscr_minimum_required (configured value: 1.2, applied downstream)",
+      "collateral.max_ltv_allowed_pct (not supplied in configuration)",
+      "guarantors.1.rental_properties (PFS references real estate asset only, no Schedule E gross rents/expenses breakdown provided)",
+      "guarantors.0.rental_properties (PFS references real estate asset only, no Schedule E gross rents/expenses breakdown provided)"
+    ]
+  },
+  "calculation_notes": [
+    "max_ltv_allowed_pct is null by design: no lender policy value is configured (see config/underwriting-config.json). No LTV comparison is asserted."
+  ],
+  "_narrative_fact_check": [
+    "possible unsupported figure \"700\" in: \"Both guarantors have consumer credit scores above 700 (Whitfield 748, Raghunathan 715).\""
+  ],
+  "_drafting": {
+    "tokens": [
+      {
+        "token": "BORROWER_LEGAL_NAME",
+        "value": "Cypress Ridge Dental, PLLC"
+      },
+      {
+        "token": "LOAN_AMOUNT_REQUESTED",
+        "value": "$1,160,000"
+      },
+      {
+        "token": "LOAN_PURPOSE",
+        "value": "purchase"
+      },
+      {
+        "token": "PROPERTY_ADDRESS",
+        "value": "8814 Winford Trace, Katy, TX 77494"
+      },
+      {
+        "token": "NAICS_CODE",
+        "value": "621210"
+      },
+      {
+        "token": "NAICS_DESCRIPTION",
+        "value": "Offices of Dentists"
+      },
+      {
+        "token": "DATE_PREPARED",
+        "value": "[NOT FOUND — see extraction_meta.fields_needing_review]"
+      },
+      {
+        "token": "UNDERWRITER_OF_RECORD",
+        "value": "[NOT FOUND — see extraction_meta.fields_needing_review]"
+      },
+      {
+        "token": "LOAN_OFFICER",
+        "value": "[NOT FOUND — see extraction_meta.fields_needing_review]"
+      },
+      {
+        "token": "MATURITY_YEARS",
+        "value": "25"
+      },
+      {
+        "token": "AMORTIZATION_YEARS",
+        "value": "25"
+      },
+      {
+        "token": "INTEREST_RATE_BASE",
+        "value": "WSJ Prime"
+      },
+      {
+        "token": "INTEREST_RATE_MARGIN_PCT",
+        "value": "2.75%"
+      },
+      {
+        "token": "INTEREST_RATE_FLOOR_PCT",
+        "value": "6.00%"
+      },
+      {
+        "token": "CURRENT_RATE_PCT",
+        "value": "8.50%"
+      },
+      {
+        "token": "ORIGINATION_FEE_PCT",
+        "value": "1.00%"
+      },
+      {
+        "token": "REPAYMENT_SCHEDULE",
+        "value": "Monthly principal and interest, level payment"
+      },
+      {
+        "token": "TOTAL_REVENUE",
+        "value": "$2,840,000"
+      },
+      {
+        "token": "TOTAL_OPERATING_EXPENSES",
+        "value": "$2,315,000"
+      },
+      {
+        "token": "NET_INCOME",
+        "value": "$525,000"
+      },
+      {
+        "token": "DEPRECIATION",
+        "value": "$96,000"
+      },
+      {
+        "token": "INTEREST_EXPENSE",
+        "value": "$34,000"
+      },
+      {
+        "token": "AMORTIZATION",
+        "value": "$0"
+      },
+      {
+        "token": "DISTRIBUTIONS",
+        "value": "$180,000"
+      },
+      {
+        "token": "OTHER_INCOME_EXPENSES",
+        "value": "($15,000)"
+      },
+      {
+        "token": "MONTHLY_DEBT_PAYMENT_TOTAL",
+        "value": "$40,000"
+      },
+      {
+        "token": "ANNUAL_DEBT_SERVICE",
+        "value": "$480,000"
+      },
+      {
+        "token": "EBITDA_BEFORE_DISTRIBUTIONS",
+        "value": "$640,000"
+      },
+      {
+        "token": "EBITDA_AFTER_DISTRIBUTIONS",
+        "value": "$460,000"
+      },
+      {
+        "token": "DSCR",
+        "value": "0.96"
+      },
+      {
+        "token": "DSCR_BEFORE_DISTRIBUTIONS",
+        "value": "1.33"
+      },
+      {
+        "token": "DSCR_MINIMUM_REQUIRED",
+        "value": "1.20"
+      },
+      {
+        "token": "DSCR_MEETS_MINIMUM",
+        "value": "No"
+      },
+      {
+        "token": "STRESS_TEST_NOTES",
+        "value": "Not stress-tested in source documents."
+      },
+      {
+        "token": "FINANCIAL_BASIS",
+        "value": "historical_tax_returns"
+      },
+      {
+        "token": "NO_ACTIVITY_LETTER_PRESENT",
+        "value": "No"
+      },
+      {
+        "token": "PROJECTION_YEARS_PROVIDED",
+        "value": "[NOT FOUND — see extraction_meta.fields_needing_review]"
+      },
+      {
+        "token": "PROJECTED_FIRST_YEAR_NET_INCOME",
+        "value": "[NOT FOUND — see extraction_meta.fields_needing_review]"
+      },
+      {
+        "token": "APPRAISED_VALUE",
+        "value": "$1,675,000"
+      },
+      {
+        "token": "PURCHASE_PRICE",
+        "value": "$1,600,000"
+      },
+      {
+        "token": "LTV_PCT",
+        "value": "72.50%"
+      },
+      {
+        "token": "MAX_LTV_ALLOWED_PCT",
+        "value": "[NOT FOUND — see extraction_meta.fields_needing_review]"
+      },
+      {
+        "token": "COLLATERAL_DESCRIPTION",
+        "value": "• 4,200 sf single-tenant dental office building, built 2004, 100% owner-occupied on completion, located at 8814 Winford Trace, Katy, TX 77494"
+      },
+      {
+        "token": "SIZE_STANDARD_APPEARS_MET",
+        "value": "[NOT FOUND — see extraction_meta.fields_needing_review]"
+      },
+      {
+        "token": "ELIGIBLE_INDUSTRY",
+        "value": "Yes"
+      },
+      {
+        "token": "HVCRE_APPLICABLE",
+        "value": "No"
+      },
+      {
+        "token": "CITIZENSHIP_STATUS_CONFIRMED",
+        "value": "Yes"
+      },
+      {
+        "token": "ELIGIBILITY_NOTES",
+        "value": "Loan request summary states both shareholders are U.S. citizens and reports 21 FTE employees; no SBA Form 1919 or affiliate financials were provided to independently verify size standard against the applicable NAICS 621210 threshold."
+      },
+      {
+        "token": "CLOSING_REQUIREMENTS",
+        "value": "None specified."
+      },
+      {
+        "token": "EXTRACTION_CONFIDENCE",
+        "value": "medium"
+      },
+      {
+        "token": "FIELDS_NEEDING_REVIEW",
+        "value": "• financial_analysis.number_of_months\n• financial_analysis.other_income_expenses\n• collateral.max_ltv_allowed_pct\n• eligibility_checks.size_standard_appears_met\n• guarantors.1.has_affiliated_entities\n• financial_analysis.dscr_minimum_required (configured value: 1.2, applied downstream)\n• collateral.max_ltv_allowed_pct (not supplied in configuration)\n• guarantors.1.rental_properties (PFS references real estate asset only, no Schedule E gross rents/expenses breakdown provided)\n• guarantors.0.rental_properties (PFS references real estate asset only, no Schedule E gross rents/expenses breakdown provided)"
+      },
+      {
+        "token": "SOURCE_DOCUMENTS",
+        "value": "• 2023-form-1120s-cypress-ridge.pdf\n• 2024-form-1120s-cypress-ridge.pdf\n• 2025-form-1120s-cypress-ridge.pdf\n• business-financials-2023-2025.pdf\n• loan-request-summary.pdf\n• pfs-raghunathan.pdf\n• pfs-whitfield.pdf"
+      },
+      {
+        "token": "REGARDING_SUMMARY",
+        "value": "Cypress Ridge Dental, PLLC requests a $1,160,000 SBA 7(a) loan to purchase its owner‑occupied dental office at 8814 Winford Trace, Katy, TX, with unlimited guarantees from both shareholders."
+      },
+      {
+        "token": "STRENGTHS",
+        "value": "• FY2025 total revenue of $2,840,000 and net income of $525,000 are reported in the financial statements.\n• Both guarantors have consumer credit scores above 700 (Whitfield 748, Raghunathan 715).\n• Combined guarantor net worth exceeds $2.8 million (Whitfield $2,090,000 + Raghunathan $735,000).\n• Appraised value of $1,675,000 exceeds the purchase price of $1,600,000."
+      },
+      {
+        "token": "WEAKNESSES",
+        "value": "• Debt service coverage ratio (DSCR) of 0.9583 is below the configured minimum requirement of 1.2.\n• Collateral LTV is 72.5% but the maximum LTV allowed percentage is not supplied (null).\n• Number of months used for financial analysis is missing (null).\n• Other income/(expense) of -$15,000 is recorded, reducing profitability.\n• Guarantor Priya Raghunathan reports a contingent liability of $150,000 that is not incorporated into the analysis.\n• No SBA Form 1919 or affiliate financial statements were provided to verify the NAICS 621210 size standard.\n• Affiliated entity information for guarantor Priya Raghunathan is marked as present but not detailed.\n• Rental property schedules are referenced in guarantor personal financial statements but lack Schedule E gross rent/expense breakdowns."
+      },
+      {
+        "token": "GUARANTOR_1_NAME",
+        "value": "Marcus T. Whitfield, DDS"
+      },
+      {
+        "token": "GUARANTOR_1_GUARANTY_TYPE",
+        "value": "Unlimited"
+      },
+      {
+        "token": "GUARANTOR_1_LIQUIDITY",
+        "value": "$412,000"
+      },
+      {
+        "token": "GUARANTOR_1_TOTAL_ASSETS",
+        "value": "$3,180,000"
+      },
+      {
+        "token": "GUARANTOR_1_TOTAL_LIABILITIES",
+        "value": "$1,090,000"
+      },
+      {
+        "token": "GUARANTOR_1_CONTINGENT_DEBT",
+        "value": "$0"
+      },
+      {
+        "token": "GUARANTOR_1_NET_WORTH",
+        "value": "$2,090,000"
+      },
+      {
+        "token": "GUARANTOR_1_CREDIT_SCORE",
+        "value": "748"
+      },
+      {
+        "token": "GUARANTOR_1_HAS_AFFILIATED_ENTITIES",
+        "value": "No"
+      },
+      {
+        "token": "GUARANTOR_2_NAME",
+        "value": "Priya Raghunathan, DDS"
+      },
+      {
+        "token": "GUARANTOR_2_GUARANTY_TYPE",
+        "value": "Unlimited"
+      },
+      {
+        "token": "GUARANTOR_2_LIQUIDITY",
+        "value": "$188,500"
+      },
+      {
+        "token": "GUARANTOR_2_TOTAL_ASSETS",
+        "value": "$1,240,000"
+      },
+      {
+        "token": "GUARANTOR_2_TOTAL_LIABILITIES",
+        "value": "$505,000"
+      },
+      {
+        "token": "GUARANTOR_2_CONTINGENT_DEBT",
+        "value": "$150,000"
+      },
+      {
+        "token": "GUARANTOR_2_NET_WORTH",
+        "value": "$735,000"
+      },
+      {
+        "token": "GUARANTOR_2_CREDIT_SCORE",
+        "value": "715"
+      },
+      {
+        "token": "GUARANTOR_2_HAS_AFFILIATED_ENTITIES",
+        "value": "Yes"
+      },
+      {
+        "token": "GUARANTOR_3_NAME",
+        "value": ""
+      },
+      {
+        "token": "GUARANTOR_3_GUARANTY_TYPE",
+        "value": ""
+      },
+      {
+        "token": "GUARANTOR_3_LIQUIDITY",
+        "value": ""
+      },
+      {
+        "token": "GUARANTOR_3_TOTAL_ASSETS",
+        "value": ""
+      },
+      {
+        "token": "GUARANTOR_3_TOTAL_LIABILITIES",
+        "value": ""
+      },
+      {
+        "token": "GUARANTOR_3_CONTINGENT_DEBT",
+        "value": ""
+      },
+      {
+        "token": "GUARANTOR_3_NET_WORTH",
+        "value": ""
+      },
+      {
+        "token": "GUARANTOR_3_CREDIT_SCORE",
+        "value": ""
+      },
+      {
+        "token": "GUARANTOR_3_HAS_AFFILIATED_ENTITIES",
+        "value": ""
+      },
+      {
+        "token": "GUARANTOR_4_NAME",
+        "value": ""
+      },
+      {
+        "token": "GUARANTOR_4_GUARANTY_TYPE",
+        "value": ""
+      },
+      {
+        "token": "GUARANTOR_4_LIQUIDITY",
+        "value": ""
+      },
+      {
+        "token": "GUARANTOR_4_TOTAL_ASSETS",
+        "value": ""
+      },
+      {
+        "token": "GUARANTOR_4_TOTAL_LIABILITIES",
+        "value": ""
+      },
+      {
+        "token": "GUARANTOR_4_CONTINGENT_DEBT",
+        "value": ""
+      },
+      {
+        "token": "GUARANTOR_4_NET_WORTH",
+        "value": ""
+      },
+      {
+        "token": "GUARANTOR_4_CREDIT_SCORE",
+        "value": ""
+      },
+      {
+        "token": "GUARANTOR_4_HAS_AFFILIATED_ENTITIES",
+        "value": ""
+      },
+      {
+        "token": "GUARANTOR_SUMMARY_TABLE",
+        "value": "1. Marcus T. Whitfield, DDS — Net worth $2,090,000, Liquidity $412,000\n2. Priya Raghunathan, DDS — Net worth $735,000, Liquidity $188,500 [has affiliated entities — see review]"
+      }
+    ],
+    "warnings": [
+      "loan_summary.date_prepared is null — {{DATE_PREPARED}} will render as [NOT FOUND — see extraction_meta.fields_needing_review]",
+      "loan_summary.underwriter_of_record is null — {{UNDERWRITER_OF_RECORD}} will render as [NOT FOUND — see extraction_meta.fields_needing_review]",
+      "loan_summary.loan_officer is null — {{LOAN_OFFICER}} will render as [NOT FOUND — see extraction_meta.fields_needing_review]",
+      "borrower_financial_basis.projection_years_provided is null — {{PROJECTION_YEARS_PROVIDED}} will render as [NOT FOUND — see extraction_meta.fields_needing_review]",
+      "borrower_financial_basis.projected_first_year_net_income is null — {{PROJECTED_FIRST_YEAR_NET_INCOME}} will render as [NOT FOUND — see extraction_meta.fields_needing_review]",
+      "collateral.max_ltv_allowed_pct is null — {{MAX_LTV_ALLOWED_PCT}} will render as [NOT FOUND — see extraction_meta.fields_needing_review]",
+      "eligibility_checks.size_standard_appears_met is null — {{SIZE_STANDARD_APPEARS_MET}} will render as [NOT FOUND — see extraction_meta.fields_needing_review]"
+    ]
+  }
+}

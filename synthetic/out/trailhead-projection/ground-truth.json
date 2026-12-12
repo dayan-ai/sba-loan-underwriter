@@ -1,0 +1,49 @@
+{
+  "_note": "Expected extraction for the Trailhead Outfitters (new company, projection) case.",
+  "loan_type": "sba_7a_real_estate",
+  "borrower_financial_basis": {
+    "basis": "projection_no_activity",
+    "no_activity_letter_present": true,
+    "projection_years_provided": 3,
+    "projected_first_year_net_income": 145000
+  },
+  "loan_summary": {
+    "borrower_legal_name": "Trailhead Outfitters, LLC",
+    "loan_amount_requested": 650000,
+    "property_address": "220 Marigold Row, Georgetown, TX 78626",
+    "naics_code": "451110"
+  },
+  "financial_analysis": {
+    "net_income": 145000,
+    "depreciation": 22000,
+    "interest_expense": 18000,
+    "amortization": null,
+    "distributions": 0,
+    "monthly_debt_payment_total": 4200,
+    "annual_debt_service": 50400,
+    "ebitda_before_distributions": 185000,
+    "ebitda_after_distributions": 185000,
+    "dscr": 3.6706,
+    "dscr_before_distributions": 3.6706,
+    "dscr_minimum_required": 1.2,
+    "dscr_meets_minimum": true
+  },
+  "collateral": {
+    "appraised_value": 800000,
+    "purchase_price": 820000,
+    "ltv_pct": 81.25,
+    "max_ltv_allowed_pct": null
+  },
+  "guarantors": [
+    {
+      "name": "Renata Cole",
+      "liquidity": 96000,
+      "total_assets": 540000,
+      "total_liabilities": 210000,
+      "net_worth": 330000,
+      "contingent_debt": 0,
+      "credit_score": 761,
+      "has_affiliated_entities": false
+    }
+  ]
+}

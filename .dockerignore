@@ -1,0 +1,34 @@
+# Build context for frontend/server/Dockerfile (context = repository root).
+# Deny by default, same posture as .gitignore: this repository holds
+# bank/borrower data and cloud credentials locally. Each directory is
+# re-included only to reach one file, then emptied again, so nothing else
+# under it (node_modules, frontend/web, other scripts) enters the context.
+*
+
+!frontend/
+frontend/*
+!frontend/index.mjs
+!frontend/server/
+frontend/server/*
+!frontend/server/server.mjs
+!frontend/server/package.json
+!frontend/server/package-lock.json
+
+!scripts/
+scripts/*
+!scripts/mock-backend.mjs
+!scripts/lib/
+scripts/lib/*
+!scripts/lib/env.mjs
+
+!review/
+review/*
+!review/*.mjs
+
+!config/
+config/*
+!config/underwriting-config.json
+
+!examples/
+examples/*
+!examples/cypress-ridge.draft-memo.json

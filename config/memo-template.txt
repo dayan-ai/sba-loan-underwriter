@@ -1,0 +1,77 @@
+SBA LOAN CREDIT MEMORANDUM — AI-ASSISTED DRAFT (not a credit decision; requires review by a qualified underwriter)
+(generic reference template — a lender supplies its own branded template; see
+ n8n/PLACEHOLDER_REFERENCE.md for the token list)
+
+Borrower: {{BORROWER_LEGAL_NAME}}
+Date prepared: {{DATE_PREPARED}} | Underwriter: {{UNDERWRITER_OF_RECORD}} | Loan officer: {{LOAN_OFFICER}}
+
+1. REQUEST SUMMARY
+Amount requested: {{LOAN_AMOUNT_REQUESTED}} | Purpose: {{LOAN_PURPOSE}}
+Property: {{PROPERTY_ADDRESS}}
+Industry: {{NAICS_CODE}} {{NAICS_DESCRIPTION}}
+
+AI-drafted summary: {{REGARDING_SUMMARY}}
+
+2. PROPOSED LOAN TERMS
+Maturity {{MATURITY_YEARS}} years | Amortization {{AMORTIZATION_YEARS}} years
+Rate: {{INTEREST_RATE_BASE}} + {{INTEREST_RATE_MARGIN_PCT}} (floor {{INTEREST_RATE_FLOOR_PCT}}); current {{CURRENT_RATE_PCT}}
+Fee: {{ORIGINATION_FEE_PCT}} | Repayment: {{REPAYMENT_SCHEDULE}}
+
+3. CASH FLOW AND DEBT SERVICE COVERAGE
+Basis: {{FINANCIAL_BASIS}} (No Activity Letter: {{NO_ACTIVITY_LETTER_PRESENT}})
+Revenue {{TOTAL_REVENUE}} | Operating expenses {{TOTAL_OPERATING_EXPENSES}} | Net income {{NET_INCOME}}
+Add-backs: depreciation {{DEPRECIATION}}, interest {{INTEREST_EXPENSE}}, amortization {{AMORTIZATION}}; other income/(expense) {{OTHER_INCOME_EXPENSES}}
+Owner distributions {{DISTRIBUTIONS}}
+EBITDA before distributions {{EBITDA_BEFORE_DISTRIBUTIONS}} | after distributions {{EBITDA_AFTER_DISTRIBUTIONS}}
+Debt service: {{MONTHLY_DEBT_PAYMENT_TOTAL}} per month, {{ANNUAL_DEBT_SERVICE}} per year
+DSCR before distributions {{DSCR_BEFORE_DISTRIBUTIONS}} | DSCR after distributions {{DSCR}} | configured minimum {{DSCR_MINIMUM_REQUIRED}} (at or above: {{DSCR_MEETS_MINIMUM}})
+Stress tests stated in the documents: {{STRESS_TEST_NOTES}}
+
+4. COLLATERAL AND LOAN-TO-VALUE
+{{COLLATERAL_DESCRIPTION}}
+Purchase price {{PURCHASE_PRICE}} | Appraised value {{APPRAISED_VALUE}}
+Loan-to-value {{LTV_PCT}} | configured maximum {{MAX_LTV_ALLOWED_PCT}}
+
+5. GUARANTORS
+Figures as extracted from each guarantor's personal financial statement:
+
+  1. {{GUARANTOR_1_NAME}} (guaranty: {{GUARANTOR_1_GUARANTY_TYPE}})
+     Net worth {{GUARANTOR_1_NET_WORTH}} | Liquidity {{GUARANTOR_1_LIQUIDITY}} | Credit score {{GUARANTOR_1_CREDIT_SCORE}}
+     Affiliated interests disclosed: {{GUARANTOR_1_HAS_AFFILIATED_ENTITIES}}
+
+  2. {{GUARANTOR_2_NAME}} (guaranty: {{GUARANTOR_2_GUARANTY_TYPE}})
+     Net worth {{GUARANTOR_2_NET_WORTH}} | Liquidity {{GUARANTOR_2_LIQUIDITY}} | Credit score {{GUARANTOR_2_CREDIT_SCORE}}
+     Affiliated interests disclosed: {{GUARANTOR_2_HAS_AFFILIATED_ENTITIES}}
+
+  3. {{GUARANTOR_3_NAME}} (guaranty: {{GUARANTOR_3_GUARANTY_TYPE}})
+     Net worth {{GUARANTOR_3_NET_WORTH}} | Liquidity {{GUARANTOR_3_LIQUIDITY}} | Credit score {{GUARANTOR_3_CREDIT_SCORE}}
+     Affiliated interests disclosed: {{GUARANTOR_3_HAS_AFFILIATED_ENTITIES}}
+
+  4. {{GUARANTOR_4_NAME}} (guaranty: {{GUARANTOR_4_GUARANTY_TYPE}})
+     Net worth {{GUARANTOR_4_NET_WORTH}} | Liquidity {{GUARANTOR_4_LIQUIDITY}} | Credit score {{GUARANTOR_4_CREDIT_SCORE}}
+     Affiliated interests disclosed: {{GUARANTOR_4_HAS_AFFILIATED_ENTITIES}}
+
+{{GUARANTOR_SUMMARY_TABLE}}
+
+6. PROGRAM ELIGIBILITY OBSERVATIONS
+Size standard appears met: {{SIZE_STANDARD_APPEARS_MET}} | Eligible industry: {{ELIGIBLE_INDUSTRY}}
+Citizenship / residency confirmed: {{CITIZENSHIP_STATUS_CONFIRMED}} | HVCRE applicable: {{HVCRE_APPLICABLE}}
+Notes: {{ELIGIBILITY_NOTES}}
+
+7. STRENGTHS AND WEAKNESSES (AI-DRAFTED, VERIFY BEFORE USE)
+Strengths:
+{{STRENGTHS}}
+
+Weaknesses:
+{{WEAKNESSES}}
+
+8. OPEN ITEMS FOR THE REVIEWER
+Extraction confidence: {{EXTRACTION_CONFIDENCE}}
+Fields marked uncertain:
+{{FIELDS_NEEDING_REVIEW}}
+
+Source documents:
+{{SOURCE_DOCUMENTS}}
+
+Closing requirements stated in the documents:
+{{CLOSING_REQUIREMENTS}}

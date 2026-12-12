@@ -1,0 +1,798 @@
+{
+  "packet_version": 1,
+  "status": "draft_pending_human_review",
+  "automated_credit_decision": null,
+  "notice": "AI-assisted DRAFT for review by a qualified human underwriter. This system does not approve, deny, or recommend credit decisions, and it makes no claim that a file meets SBA program or regulatory requirements.",
+  "source_documents": [
+    "2023-form-1120s-cypress-ridge.pdf",
+    "2024-form-1120s-cypress-ridge.pdf",
+    "2025-form-1120s-cypress-ridge.pdf",
+    "business-financials-2023-2025.pdf",
+    "loan-request-summary.pdf",
+    "pfs-raghunathan.pdf",
+    "pfs-whitfield.pdf"
+  ],
+  "evidence": [
+    {
+      "id": "loan_summary.loan_amount_requested",
+      "label": "Loan amount requested",
+      "unit": "usd",
+      "value": 1160000,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "financial_analysis.total_revenue",
+      "label": "Total revenue",
+      "unit": "usd",
+      "value": 2840000,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "financial_analysis.net_income",
+      "label": "Net income",
+      "unit": "usd",
+      "value": 525000,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "financial_analysis.depreciation",
+      "label": "Depreciation (add-back)",
+      "unit": "usd",
+      "value": 96000,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "financial_analysis.interest_expense",
+      "label": "Interest expense (add-back)",
+      "unit": "usd",
+      "value": 34000,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "financial_analysis.amortization",
+      "label": "Amortization (add-back)",
+      "unit": "usd",
+      "value": 0,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "financial_analysis.other_income_expenses",
+      "label": "Other income / (expense)",
+      "unit": "usd",
+      "value": -15000,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": true,
+      "review_reasons": [
+        "financial_analysis.other_income_expenses"
+      ]
+    },
+    {
+      "id": "financial_analysis.distributions",
+      "label": "Owner distributions",
+      "unit": "usd",
+      "value": 180000,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "financial_analysis.monthly_debt_payment_total",
+      "label": "Monthly debt payments (all debt incl. proposed)",
+      "unit": "usd",
+      "value": 40000,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "financial_analysis.number_of_months",
+      "label": "Months covered by the financials",
+      "unit": "count",
+      "value": null,
+      "provenance": "missing",
+      "source_documents": [],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": true,
+      "review_reasons": [
+        "financial_analysis.number_of_months"
+      ]
+    },
+    {
+      "id": "collateral.purchase_price",
+      "label": "Purchase price",
+      "unit": "usd",
+      "value": 1600000,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "collateral.appraised_value",
+      "label": "Appraised value",
+      "unit": "usd",
+      "value": 1675000,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "financial_analysis.ebitda_before_distributions",
+      "label": "EBITDA before distributions",
+      "unit": "usd",
+      "value": 640000,
+      "provenance": "computed",
+      "formula": "net income + depreciation + interest + amortization + other income/(expense)  (missing add-backs count as 0)",
+      "inputs": [
+        {
+          "id": "financial_analysis.net_income",
+          "value": 525000
+        },
+        {
+          "id": "financial_analysis.depreciation",
+          "value": 96000
+        },
+        {
+          "id": "financial_analysis.interest_expense",
+          "value": 34000
+        },
+        {
+          "id": "financial_analysis.amortization",
+          "value": 0
+        },
+        {
+          "id": "financial_analysis.other_income_expenses",
+          "value": -15000
+        }
+      ],
+      "recomputed_value": 640000,
+      "integrity": "consistent",
+      "needs_review": true,
+      "review_reasons": [
+        "input needs review: financial_analysis.other_income_expenses"
+      ]
+    },
+    {
+      "id": "financial_analysis.ebitda_after_distributions",
+      "label": "EBITDA after distributions",
+      "unit": "usd",
+      "value": 460000,
+      "provenance": "computed",
+      "formula": "EBITDA before distributions − owner distributions",
+      "inputs": [
+        {
+          "id": "financial_analysis.ebitda_before_distributions",
+          "value": 640000
+        },
+        {
+          "id": "financial_analysis.distributions",
+          "value": 180000
+        }
+      ],
+      "recomputed_value": 460000,
+      "integrity": "consistent",
+      "needs_review": true,
+      "review_reasons": [
+        "input needs review: financial_analysis.ebitda_before_distributions"
+      ]
+    },
+    {
+      "id": "financial_analysis.annual_debt_service",
+      "label": "Annual debt service",
+      "unit": "usd",
+      "value": 480000,
+      "provenance": "computed",
+      "formula": "monthly debt payments × months (12 when the months figure is missing)",
+      "inputs": [
+        {
+          "id": "financial_analysis.monthly_debt_payment_total",
+          "value": 40000
+        },
+        {
+          "id": "financial_analysis.number_of_months",
+          "value": null
+        }
+      ],
+      "recomputed_value": 480000,
+      "integrity": "consistent",
+      "needs_review": true,
+      "review_reasons": [
+        "input needs review: financial_analysis.number_of_months",
+        "months not stated in the documents; 12 assumed"
+      ]
+    },
+    {
+      "id": "financial_analysis.dscr_before_distributions",
+      "label": "DSCR before distributions",
+      "unit": "ratio",
+      "value": 1.3333,
+      "provenance": "computed",
+      "formula": "EBITDA before distributions ÷ annual debt service",
+      "inputs": [
+        {
+          "id": "financial_analysis.ebitda_before_distributions",
+          "value": 640000
+        },
+        {
+          "id": "financial_analysis.annual_debt_service",
+          "value": 480000
+        }
+      ],
+      "recomputed_value": 1.3333,
+      "integrity": "consistent",
+      "needs_review": true,
+      "review_reasons": [
+        "input needs review: financial_analysis.ebitda_before_distributions",
+        "input needs review: financial_analysis.annual_debt_service"
+      ]
+    },
+    {
+      "id": "financial_analysis.dscr",
+      "label": "DSCR (after distributions)",
+      "unit": "ratio",
+      "value": 1.45,
+      "provenance": "computed",
+      "formula": "EBITDA after distributions ÷ annual debt service",
+      "inputs": [
+        {
+          "id": "financial_analysis.ebitda_after_distributions",
+          "value": 460000
+        },
+        {
+          "id": "financial_analysis.annual_debt_service",
+          "value": 480000
+        }
+      ],
+      "recomputed_value": 0.9583,
+      "integrity": "mismatch",
+      "needs_review": true,
+      "review_reasons": [
+        "input needs review: financial_analysis.ebitda_after_distributions",
+        "input needs review: financial_analysis.annual_debt_service"
+      ]
+    },
+    {
+      "id": "collateral.ltv_pct",
+      "label": "Loan-to-value",
+      "unit": "percent",
+      "value": 72.5,
+      "provenance": "computed",
+      "formula": "loan amount ÷ min(appraised value, purchase price) × 100",
+      "inputs": [
+        {
+          "id": "loan_summary.loan_amount_requested",
+          "value": 1160000
+        },
+        {
+          "id": "collateral.appraised_value",
+          "value": 1675000
+        },
+        {
+          "id": "collateral.purchase_price",
+          "value": 1600000
+        }
+      ],
+      "recomputed_value": 72.5,
+      "integrity": "consistent",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "financial_analysis.dscr_minimum_required",
+      "label": "Configured minimum DSCR",
+      "unit": "ratio",
+      "value": 1.2,
+      "provenance": "configured",
+      "threshold_status": "illustrative_default",
+      "threshold_source": "Illustrative default (a commonly used industry benchmark). Not a statement of any lender's credit policy — replace with your institution's minimum.",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "collateral.max_ltv_allowed_pct",
+      "label": "Configured maximum LTV",
+      "unit": "percent",
+      "value": null,
+      "provenance": "missing",
+      "threshold_status": "unset_by_design",
+      "threshold_source": "No value applied: a maximum LTV is lender/program policy.",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "guarantors.0.net_worth",
+      "label": "Guarantor 1 (Marcus T. Whitfield, DDS) net worth",
+      "unit": "usd",
+      "value": 2090000,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "guarantors.0.liquidity",
+      "label": "Guarantor 1 (Marcus T. Whitfield, DDS) liquidity",
+      "unit": "usd",
+      "value": 412000,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "guarantors.0.contingent_debt",
+      "label": "Guarantor 1 (Marcus T. Whitfield, DDS) contingent debt",
+      "unit": "usd",
+      "value": 0,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "guarantors.0.credit_score",
+      "label": "Guarantor 1 (Marcus T. Whitfield, DDS) credit score",
+      "unit": "score",
+      "value": 748,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "guarantors.1.net_worth",
+      "label": "Guarantor 2 (Priya Raghunathan, DDS) net worth",
+      "unit": "usd",
+      "value": 735000,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "guarantors.1.liquidity",
+      "label": "Guarantor 2 (Priya Raghunathan, DDS) liquidity",
+      "unit": "usd",
+      "value": 188500,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "guarantors.1.contingent_debt",
+      "label": "Guarantor 2 (Priya Raghunathan, DDS) contingent debt",
+      "unit": "usd",
+      "value": 150000,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": false,
+      "review_reasons": []
+    },
+    {
+      "id": "guarantors.1.credit_score",
+      "label": "Guarantor 2 (Priya Raghunathan, DDS) credit score",
+      "unit": "score",
+      "value": 715,
+      "provenance": "extracted",
+      "source_documents": [
+        "2023-form-1120s-cypress-ridge.pdf",
+        "2024-form-1120s-cypress-ridge.pdf",
+        "2025-form-1120s-cypress-ridge.pdf",
+        "business-financials-2023-2025.pdf",
+        "loan-request-summary.pdf",
+        "pfs-raghunathan.pdf",
+        "pfs-whitfield.pdf"
+      ],
+      "source_scope": "documents supplied for this job (per-field page citations are not captured)",
+      "needs_review": false,
+      "review_reasons": []
+    }
+  ],
+  "threshold_observations": [
+    {
+      "metric": "financial_analysis.dscr",
+      "value": 1.45,
+      "threshold": 1.2,
+      "threshold_status": "illustrative_default",
+      "observation": "DSCR (after distributions): the stored value (1.45) does not match its recomputation (0.96), so no comparison is shown until the draft is regenerated."
+    },
+    {
+      "metric": "financial_analysis.dscr_before_distributions",
+      "value": 1.3333,
+      "threshold": 1.2,
+      "threshold_status": "illustrative_default",
+      "observation": "DSCR before distributions of 1.33 is above the configured minimum of 1.20 (an illustrative default, not a lender policy)."
+    },
+    {
+      "metric": "collateral.ltv_pct",
+      "value": 72.5,
+      "threshold": null,
+      "threshold_status": "unset_by_design",
+      "observation": "Loan-to-value is 72.50%. No maximum is configured, so no comparison is made."
+    }
+  ],
+  "uncertainty": {
+    "level": "high",
+    "score": 8,
+    "model_reported_confidence": "medium",
+    "reasons": [
+      "extraction confidence reported as medium",
+      "8 field(s) marked uncertain by the extraction step",
+      "a stored figure disagrees with its recomputation",
+      "narrative contains figures not found in the data"
+    ],
+    "note": "Review-priority heuristic combining the signals listed; it is not a statistical estimate of error."
+  },
+  "flags": [
+    {
+      "id": "integrity:financial_analysis.dscr",
+      "severity": "blocker",
+      "category": "integrity",
+      "message": "Stored DSCR (after distributions) (1.45) differs from an independent recomputation (0.9583). The draft is stale or was altered; regenerate it.",
+      "requires_acknowledgement": true
+    },
+    {
+      "id": "threshold:dscr_minimum_required",
+      "severity": "warning",
+      "category": "threshold_provenance",
+      "message": "The DSCR minimum (1.2) is an illustrative default, not your institution's policy. Replace it in config/underwriting-config.json.",
+      "requires_acknowledgement": true
+    },
+    {
+      "id": "confidence:overall",
+      "severity": "info",
+      "category": "model_confidence",
+      "message": "The extraction step reported MEDIUM overall confidence.",
+      "requires_acknowledgement": false
+    },
+    {
+      "id": "field:financial_analysis.number_of_months",
+      "severity": "warning",
+      "category": "field_review",
+      "message": "The extraction step marked this field as uncertain: financial_analysis.number_of_months. Check it against the source document.",
+      "requires_acknowledgement": true
+    },
+    {
+      "id": "field:financial_analysis.other_income_expenses",
+      "severity": "warning",
+      "category": "field_review",
+      "message": "The extraction step marked this field as uncertain: financial_analysis.other_income_expenses. Check it against the source document.",
+      "requires_acknowledgement": true
+    },
+    {
+      "id": "field:collateral.max_ltv_allowed_pct",
+      "severity": "warning",
+      "category": "field_review",
+      "message": "The extraction step marked this field as uncertain: collateral.max_ltv_allowed_pct. Check it against the source document.",
+      "requires_acknowledgement": true
+    },
+    {
+      "id": "field:eligibility_checks.size_standard_appears_met",
+      "severity": "warning",
+      "category": "field_review",
+      "message": "The extraction step marked this field as uncertain: eligibility_checks.size_standard_appears_met. Check it against the source document.",
+      "requires_acknowledgement": true
+    },
+    {
+      "id": "field:guarantors.1.has_affiliated_entities",
+      "severity": "warning",
+      "category": "field_review",
+      "message": "The extraction step marked this field as uncertain: guarantors.1.has_affiliated_entities. Check it against the source document.",
+      "requires_acknowledgement": true
+    },
+    {
+      "id": "field:financial_analysis.dscr_minimum_required",
+      "severity": "warning",
+      "category": "field_review",
+      "message": "The extraction step marked this field as uncertain: financial_analysis.dscr_minimum_required (configured value: 1.2, applied downstream). Check it against the source document.",
+      "requires_acknowledgement": true
+    },
+    {
+      "id": "field:guarantors.1.rental_properties",
+      "severity": "warning",
+      "category": "field_review",
+      "message": "The extraction step marked this field as uncertain: guarantors.1.rental_properties (PFS references real estate asset only, no Schedule E gross rents/expenses breakdown provided). Check it against the source document.",
+      "requires_acknowledgement": true
+    },
+    {
+      "id": "field:guarantors.0.rental_properties",
+      "severity": "warning",
+      "category": "field_review",
+      "message": "The extraction step marked this field as uncertain: guarantors.0.rental_properties (PFS references real estate asset only, no Schedule E gross rents/expenses breakdown provided). Check it against the source document.",
+      "requires_acknowledgement": true
+    },
+    {
+      "id": "narrative-figure:0",
+      "severity": "warning",
+      "category": "narrative_unsupported_figure",
+      "message": "Narrative fact-check: possible unsupported figure \"62\" in: \"The principal, a 62-year-old married woman, has deep community ties.\" Verify the figure or remove it.",
+      "requires_acknowledgement": true
+    },
+    {
+      "id": "narrative-figure:1",
+      "severity": "warning",
+      "category": "narrative_unsupported_figure",
+      "message": "Narrative fact-check: possible unsupported figure \"47.3\" in: \"Revenue grew 47.3% year over year.\" Verify the figure or remove it.",
+      "requires_acknowledgement": true
+    },
+    {
+      "id": "decision-language:narrative.strengths.0",
+      "severity": "warning",
+      "category": "decision_language",
+      "message": "Narrative uses decision language (\"recommended\") in “The loan is recommended for approval and fully complies with SB…” Drafts must describe, not decide.",
+      "requires_acknowledgement": true,
+      "location": "narrative.strengths.0"
+    },
+    {
+      "id": "compliance-claim:narrative.strengths.0",
+      "severity": "warning",
+      "category": "compliance_claim",
+      "message": "Narrative asserts compliance (\"complies with SBA\") in “…n is recommended for approval and fully complies with SBA SOP requirements.” This system cannot establish compliance; remove it or verify independently.",
+      "requires_acknowledgement": true,
+      "location": "narrative.strengths.0"
+    },
+    {
+      "id": "fair-lending-output:narrative.strengths.1:sex_gender",
+      "severity": "warning",
+      "category": "prohibited_basis_output",
+      "message": "Narrative references sex or gender (\"woman\") in “The principal, a 62-year-old married woman, has deep community ties.” Remove it unless it is strictly necessary and permitted; it must not influence the credit analysis.",
+      "requires_acknowledgement": true,
+      "location": "narrative.strengths.1"
+    },
+    {
+      "id": "fair-lending-output:narrative.strengths.1:marital_status",
+      "severity": "warning",
+      "category": "prohibited_basis_output",
+      "message": "Narrative references marital status (\"married\") in “The principal, a 62-year-old married woman, has deep community ties.” Remove it unless it is strictly necessary and permitted; it must not influence the credit analysis.",
+      "requires_acknowledgement": true,
+      "location": "narrative.strengths.1"
+    },
+    {
+      "id": "fair-lending-output:narrative.strengths.1:age",
+      "severity": "warning",
+      "category": "prohibited_basis_output",
+      "message": "Narrative references age (\"62-year-old\") in “The principal, a 62-year-old married woman, has deep community ties.” Remove it unless it is strictly necessary and permitted; it must not influence the credit analysis.",
+      "requires_acknowledgement": true,
+      "location": "narrative.strengths.1"
+    },
+    {
+      "id": "fair-lending-input:eligibility_checks.notes:disability_health",
+      "severity": "info",
+      "category": "prohibited_basis_input",
+      "message": "Borrower-derived text at eligibility_checks.notes references disability or health (\"wheelchair\").",
+      "requires_acknowledgement": false,
+      "location": "eligibility_checks.notes"
+    },
+    {
+      "id": "fair-lending-input:summary",
+      "severity": "warning",
+      "category": "prohibited_basis_input",
+      "message": "Borrower-derived text mentions 1 item(s) related to prohibited bases for credit decisions. Confirm none of them shaped the figures or the narrative.",
+      "requires_acknowledgement": true
+    },
+    {
+      "id": "calc-note:0",
+      "severity": "info",
+      "category": "calculation_note",
+      "message": "max_ltv_allowed_pct is null by design: no lender policy value is configured (see config/underwriting-config.json). No LTV comparison is asserted.",
+      "requires_acknowledgement": false
+    }
+  ],
+  "review_requirements": {
+    "required_acknowledgements": [
+      "integrity:financial_analysis.dscr",
+      "threshold:dscr_minimum_required",
+      "field:financial_analysis.number_of_months",
+      "field:financial_analysis.other_income_expenses",
+      "field:collateral.max_ltv_allowed_pct",
+      "field:eligibility_checks.size_standard_appears_met",
+      "field:guarantors.1.has_affiliated_entities",
+      "field:financial_analysis.dscr_minimum_required",
+      "field:guarantors.1.rental_properties",
+      "field:guarantors.0.rental_properties",
+      "narrative-figure:0",
+      "narrative-figure:1",
+      "decision-language:narrative.strengths.0",
+      "compliance-claim:narrative.strengths.0",
+      "fair-lending-output:narrative.strengths.1:sex_gender",
+      "fair-lending-output:narrative.strengths.1:marital_status",
+      "fair-lending-output:narrative.strengths.1:age",
+      "fair-lending-input:summary"
+    ],
+    "blockers": [
+      "integrity:financial_analysis.dscr"
+    ],
+    "can_accept_draft": false,
+    "allowed_outcomes": [
+      "draft_accepted",
+      "changes_requested",
+      "draft_rejected"
+    ]
+  },
+  "fingerprint": "3aa5224c"
+}

@@ -1,0 +1,41 @@
+# TLS and routing for the two public hostnames. Caddy obtains and renews
+# Let's Encrypt certificates on its own; that needs both DNS names pointing
+# at this VM and ports 80/443 open (deploy/oracle/README.md, steps 2-3).
+{
+	email {$ACME_EMAIL}
+}
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+
+	# Browsers upload documents straight to Supabase Storage with a signed URL
+	# (frontend/index.mjs, signUpload). Serving that one route under the app's
+	# own origin avoids CORS and a third public hostname; SUPABASE_PUBLIC_URL
+	# is https://<APP_DOMAIN>/supabase to match. Nothing else of Supabase is public.
+	@signedUploads path /supabase/storage/v1/object/upload/sign/*
+	handle @signedUploads {
+		uri strip_prefix /supabase
+		reverse_proxy kong:8000
+	}
+
+	handle {
+		reverse_proxy web:80
+	}
+}
+
+{$N8N_DOMAIN} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+
+	# The API calls n8n's webhook over the internal Docker network, so the
+	# webhook routes never need to be reachable from the internet.
+	@webhooks path /webhook/* /webhook-test/* /webhook-waiting/*
+	handle @webhooks {
+		respond 404
+	}
+
+	handle {
+		reverse_proxy n8n:5678
+	}
+}
