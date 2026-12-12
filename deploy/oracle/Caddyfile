@@ -9,6 +9,21 @@
 	encode zstd gzip
 	header Strict-Transport-Security "max-age=31536000"
 
+	# Browser security policy for the app. `defer` applies these when the
+	# response is written, so they REPLACE the same headers nginx sends
+	# (frontend/web/nginx.conf, which explains the two 'unsafe-inline'
+	# sources) instead of being added beside them. connect-src is 'self' only:
+	# the API is /api/* and uploads go to /supabase/... below, both same-origin.
+	# With Supabase Cloud instead (README), add https://<project-ref>.supabase.co
+	# to connect-src.
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()"
+		Referrer-Policy "same-origin"
+		X-Content-Type-Options "nosniff"
+		defer
+	}
+
 	# Browsers upload documents straight to Supabase Storage with a signed URL
 	# (frontend/index.mjs, signUpload). Serving that one route under the app's
 	# own origin avoids CORS and a third public hostname; SUPABASE_PUBLIC_URL
