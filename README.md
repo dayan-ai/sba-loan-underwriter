@@ -43,11 +43,16 @@ financial statements, loan request). The pipeline then:
 
 ## Screenshots
 
-All screenshots are the local demo (in-memory backend, synthetic case, demo tenant).
+All screenshots are the production static build (`npm run build`) of the local demo: in-memory backend,
+synthetic case, demo tenant, captured in Chrome at 1440×732 CSS px (the last one at a narrow width).
 
-| Draft result | Evidence ledger | Review recorded |
+| Sign in | Upload (7 synthetic PDFs) | Draft result |
 |---|---|---|
-| ![Draft result](docs/screenshots/01-draft-result.jpg) | ![Evidence ledger with formulas and recomputation checks](docs/screenshots/03-evidence-ledger.jpg) | ![Review recorded after all acknowledgements](docs/screenshots/05-review-recorded.jpg) |
+| ![Sign-in page](docs/screenshots/06-sign-in.jpg) | ![Upload panel listing seven synthetic PDFs](docs/screenshots/07-upload.jpg) | ![Draft result with DSCR, LTV and guarantor summary](docs/screenshots/01-draft-result.jpg) |
+| **Evidence ledger** | **Acknowledgements and outcome** | **Review recorded** |
+| ![Evidence ledger with provenance and recomputation checks](docs/screenshots/03-evidence-ledger.jpg) | ![Flags acknowledged, changes requested with notes](docs/screenshots/04-acknowledgements.jpg) | ![Review recorded; the button stays disabled until the review changes](docs/screenshots/05-review-recorded.jpg) |
+
+Narrow viewport (about 500 px): ![Draft result at a narrow width](docs/screenshots/08-narrow-viewport.jpg)
 
 A full text version of the same review is in
 [`examples/cypress-ridge.review-report.md`](examples/cypress-ridge.review-report.md), and
