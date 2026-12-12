@@ -47,6 +47,17 @@ const NARRATIVE_THINKING = { type: 'disabled' };
  * prose-writing task, no vision requirement, same request envelope.
  */
 const GROQ_NARRATIVE_MODEL = 'openai/gpt-oss-120b';
+// Deterministic sampling and a hard output cap (SBA-M5). The cap counts the
+// model's reasoning tokens too; a response cut off by it (finish_reason
+// "length") becomes a blocking review flag rather than a silent short draft.
+const GROQ_NARRATIVE_TEMPERATURE = 0;
+const GROQ_NARRATIVE_MAX_COMPLETION_TOKENS = 4000;
+
+// Shape limits for the model's narrative (SBA-H3): what reaches the memo,
+// the Sheet and the review screens is always plain text within these bounds.
+const NARRATIVE_FIELDS = ['regarding_summary', 'strengths', 'weaknesses'];
+const MAX_NARRATIVE_BULLETS = 12;
+const MAX_NARRATIVE_TEXT_CHARS = 600;
 
 const MAX_GUARANTOR_SLOTS = 4;
 const NOT_FOUND = '[NOT FOUND — see extraction_meta.fields_needing_review]';
@@ -76,6 +87,7 @@ function buildNarrativeInstruction(computed) {
   delete context._pipeline;
   delete context.calculation_notes;
   delete context._narrative_fact_check;
+  delete context._narrative_issues;
 
   const knownGaps = []
     .concat(computed.calculation_notes || [])
@@ -177,15 +189,15 @@ function parseNarrativeResponse(apiResponse) {
     );
   }
 
-  const narrative = toolUse.input || {};
-  if (!Array.isArray(narrative.strengths)) narrative.strengths = [];
-  if (!Array.isArray(narrative.weaknesses)) narrative.weaknesses = [];
-  if (typeof narrative.regarding_summary !== 'string') {
-    narrative.regarding_summary = narrative.regarding_summary || null;
+  const normalized = normalizeNarrative(toolUse.input);
+  const issues = normalized.issues.map(normalizationIssue);
+  if (apiResponse.stop_reason === 'max_tokens') {
+    issues.push(truncationIssue('stop_reason "max_tokens" (' + NARRATIVE_MAX_TOKENS + ')'));
   }
 
   return {
-    narrative: narrative,
+    narrative: normalized.narrative,
+    issues: issues,
     meta: { model: apiResponse.model || null, stop_reason: apiResponse.stop_reason || null, usage: apiResponse.usage || null },
   };
 }
@@ -225,6 +237,8 @@ function buildGroqNarrativeRequestBody(computed) {
       },
     ],
     tool_choice: { type: 'function', function: { name: NARRATIVE_TOOL_NAME } },
+    temperature: GROQ_NARRATIVE_TEMPERATURE,
+    max_completion_tokens: GROQ_NARRATIVE_MAX_COMPLETION_TOKENS,
   };
 }
 
@@ -254,22 +268,117 @@ function parseGroqNarrativeResponse(apiResponse) {
     );
   }
 
-  let narrative;
-  try {
-    narrative = JSON.parse(call.function.arguments);
-  } catch (e) {
-    throw new Error('Groq tool call arguments were not valid JSON: ' + call.function.arguments.slice(0, 600));
+  // OpenAI-compatible APIs return arguments as a JSON string; accept an
+  // already-parsed object too rather than failing on it.
+  const args = call.function.arguments;
+  let raw;
+  if (args && typeof args === 'object') {
+    raw = args;
+  } else if (typeof args === 'string') {
+    try {
+      raw = JSON.parse(args);
+    } catch (e) {
+      throw new Error('Groq tool call arguments were not valid JSON' +
+        (choice.finish_reason === 'length' ? ' (the response was cut off: finish_reason "length")' : '') +
+        ': ' + args.slice(0, 600));
+    }
+  } else {
+    throw new Error('Groq tool call carried no arguments (got ' + (args === null ? 'null' : typeof args) + ').');
   }
 
-  if (!Array.isArray(narrative.strengths)) narrative.strengths = [];
-  if (!Array.isArray(narrative.weaknesses)) narrative.weaknesses = [];
-  if (typeof narrative.regarding_summary !== 'string') {
-    narrative.regarding_summary = narrative.regarding_summary || null;
+  const normalized = normalizeNarrative(raw);
+  const issues = normalized.issues.map(normalizationIssue);
+  if (choice.finish_reason === 'length') {
+    issues.push(truncationIssue('finish_reason "length" (max_completion_tokens ' + GROQ_NARRATIVE_MAX_COMPLETION_TOKENS + ')'));
   }
 
   return {
-    narrative: narrative,
-    meta: { model: apiResponse.model || GROQ_NARRATIVE_MODEL, stop_reason: (choice && choice.finish_reason) || null, usage: apiResponse.usage || null },
+    narrative: normalized.narrative,
+    issues: issues,
+    meta: { model: apiResponse.model || GROQ_NARRATIVE_MODEL, stop_reason: choice.finish_reason || null, usage: apiResponse.usage || null },
+  };
+}
+
+// --- narrative shape normalisation (shared by both providers) ---------------
+
+function normalizationIssue(message) {
+  return { code: 'normalized', message: message };
+}
+function truncationIssue(reason) {
+  return { code: 'truncated', message: 'The narrative response was cut off (' + reason + '); strengths or weaknesses may be missing.' };
+}
+
+function describeType(v) {
+  if (v === null) return 'null';
+  return Array.isArray(v) ? 'a list' : typeof v === 'object' ? 'an object' : 'a ' + typeof v;
+}
+
+function normalizeNarrativeText(value, where, issues) {
+  if (value === null || value === undefined) return null;
+  let text;
+  if (typeof value === 'string') {
+    text = value.trim();
+  } else if ((typeof value === 'number' && isFinite(value)) || typeof value === 'boolean') {
+    text = String(value);
+    issues.push(where + ': ' + describeType(value) + ' was converted to text');
+  } else {
+    issues.push(where + ': ' + describeType(value) + ' was dropped (expected text)');
+    return null;
+  }
+  if (!text) return null;
+  if (text.length > MAX_NARRATIVE_TEXT_CHARS) {
+    issues.push(where + ': shortened from ' + text.length + ' to ' + MAX_NARRATIVE_TEXT_CHARS + ' characters');
+    text = text.slice(0, MAX_NARRATIVE_TEXT_CHARS - 1) + '…';
+  }
+  return text;
+}
+
+function normalizeNarrativeList(value, where, issues) {
+  if (value === null || value === undefined) return [];
+  let items;
+  if (Array.isArray(value)) {
+    items = value;
+  } else if (typeof value === 'string') {
+    issues.push(where + ': a single text was given instead of a list; kept as one bullet');
+    items = [value];
+  } else {
+    issues.push(where + ': ' + describeType(value) + ' was dropped (expected a list of text)');
+    return [];
+  }
+  const out = [];
+  items.forEach(function (item, i) {
+    const text = normalizeNarrativeText(item, where + '.' + i, issues);
+    if (text) out.push(text);
+  });
+  if (out.length > MAX_NARRATIVE_BULLETS) {
+    issues.push(where + ': ' + out.length + ' bullets; only the first ' + MAX_NARRATIVE_BULLETS + ' were kept');
+    return out.slice(0, MAX_NARRATIVE_BULLETS);
+  }
+  return out;
+}
+
+/*
+ * Whatever the model returned, the narrative that reaches the memo is
+ * { regarding_summary: string|null, strengths: string[], weaknesses: string[] }:
+ * strings trimmed, numbers/booleans stringified, objects and lists dropped,
+ * bullet count and length capped, other keys discarded. Every change is
+ * reported in `issues` (plain strings) so the reviewer sees it.
+ */
+function normalizeNarrative(raw) {
+  const issues = [];
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    issues.push('narrative: expected an object, got ' + describeType(raw) + '; nothing was kept');
+    return { narrative: { regarding_summary: null, strengths: [], weaknesses: [] }, issues: issues };
+  }
+  const extra = Object.keys(raw).filter(function (k) { return NARRATIVE_FIELDS.indexOf(k) === -1; });
+  if (extra.length) issues.push('narrative: unexpected field(s) dropped: ' + extra.slice(0, 5).join(', '));
+  return {
+    narrative: {
+      regarding_summary: normalizeNarrativeText(raw.regarding_summary, 'regarding_summary', issues),
+      strengths: normalizeNarrativeList(raw.strengths, 'strengths', issues),
+      weaknesses: normalizeNarrativeList(raw.weaknesses, 'weaknesses', issues),
+    },
+    issues: issues,
   };
 }
 
@@ -380,13 +489,25 @@ function factCheckNarrative(computed, narrative) {
   return flagged;
 }
 
-function mergeNarrative(computed, narrative) {
+/*
+ * `issues` are the parser's { code: 'normalized' | 'truncated', message }
+ * entries. The narrative is normalised again here, so a caller that skips the
+ * parsers still cannot put a non-text value into the memo. Non-empty issues
+ * are stored as _narrative_issues; the review layer turns them into flags
+ * (truncation is a blocker).
+ */
+function mergeNarrative(computed, rawNarrative, issues) {
+  const normalized = normalizeNarrative(rawNarrative);
+  const narrative = normalized.narrative;
+  const allIssues = (Array.isArray(issues) ? issues : []).concat(normalized.issues.map(normalizationIssue));
   const flagged = factCheckNarrative(computed, narrative);
   computed.narrative_support = {
     regarding_summary: narrative.regarding_summary,
     strengths: narrative.strengths,
     weaknesses: narrative.weaknesses,
   };
+  if (allIssues.length) computed._narrative_issues = allIssues;
+  else delete computed._narrative_issues;
   computed._narrative_fact_check = flagged.length
     ? flagged.map(function (f) {
         return 'possible unsupported figure "' + f.token + '" in: "' + f.text + '"';

@@ -590,14 +590,17 @@ const apiResponse = $input.first().json;
 
 const parsed = parseAnthropicResponse(apiResponse);
 
+// coerceNumerics returns a new object; schema issues, coercions and the
+// max_tokens warning travel with the draft (_pipeline.validation, set by
+// "Calculations") and become review flags in review/index.mjs.
 const coercionLog = [];
-coerceNumerics(parsed.extracted, LOAN_SCHEMA, '', coercionLog);
+const extracted = coerceNumerics(parsed.extracted, LOAN_SCHEMA, '', coercionLog);
 
-const schemaIssues = validateAgainstSchema(parsed.extracted);
+const schemaIssues = validateAgainstSchema(extracted);
 
 return [{
   json: {
-    extracted: parsed.extracted,
+    extracted,
     sourceFilenames: built.sourceFilenames,
     validation: {
       schema_issues: schemaIssues,
@@ -682,7 +685,9 @@ const mergeNarrativeCode = DRAFTING_PREAMBLE + `
 const computed = $('Build Narrative Request').first().json.computed;
 const apiResponse = $input.first().json;
 const parsed = parseGroqNarrativeResponse(apiResponse);
-const merged = mergeNarrative(computed, parsed.narrative);
+// parsed.issues (shape normalisation, truncation) are stored as
+// _narrative_issues and become review flags.
+const merged = mergeNarrative(computed, parsed.narrative, parsed.issues);
 return [{ json: { merged, narrativeMeta: parsed.meta } }];
 `;
 

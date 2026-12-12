@@ -56,7 +56,7 @@ export const COMPLIANCE_CLAIM_PATTERN = new RegExp(
 );
 
 /** Fields that are pipeline bookkeeping or model output, not borrower-derived input text. */
-const NON_INPUT_KEYS = new Set(['narrative_support', 'calculation_notes', '_narrative_fact_check', '_drafting', '_pipeline', '_review', 'extraction_meta']);
+const NON_INPUT_KEYS = new Set(['narrative_support', 'calculation_notes', '_narrative_fact_check', '_narrative_issues', '_drafting', '_pipeline', '_review', 'extraction_meta']);
 
 const EXCERPT_RADIUS = 40;
 

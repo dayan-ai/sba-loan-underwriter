@@ -169,6 +169,58 @@ function fairLendingFlags(memo) {
   return out;
 }
 
+/*
+ * Pipeline diagnostics (SBA-M1, SBA-H3). n8n stores them with the draft:
+ *   _pipeline.validation.schema_issues  [{ path, severity, message }]  (strings in older drafts)
+ *   _pipeline.validation.coercions      [{ path, action, message }]    (strings in older drafts)
+ *   _pipeline.validation.warnings       [{ code, message }]            (strings in older drafts)
+ *   _narrative_issues                   [{ code: 'normalized' | 'truncated', message }]
+ * A truncated model response, or a required section of the wrong type, is a
+ * blocker; every other diagnostic is a warning the reviewer acknowledges.
+ */
+const asList = (v) => (Array.isArray(v) ? v : []);
+const messageOf = (entry) => (typeof entry === 'string' ? entry : entry && typeof entry.message === 'string' ? entry.message : JSON.stringify(entry));
+
+function uniqueIds(flags) {
+  const seen = new Map();
+  return flags.map((f) => {
+    const n = seen.get(f.id) || 0;
+    seen.set(f.id, n + 1);
+    return n ? { ...f, id: f.id + ':' + (n + 1) } : f;
+  });
+}
+
+function pipelineFlags(memo) {
+  const validation = (memo._pipeline && memo._pipeline.validation) || {};
+  const out = [];
+  asList(validation.schema_issues).forEach((issue, i) => {
+    const path = issue && typeof issue.path === 'string' ? issue.path : String(i);
+    const severity = issue && issue.severity === 'blocker' ? 'blocker' : 'warning';
+    out.push(flag('schema:' + path, severity, 'schema_validation',
+      `The extraction output did not match the schema: ${messageOf(issue)}.` +
+        (severity === 'blocker' ? ' A required section has the wrong type, so figures built from it cannot be trusted; regenerate the draft.' : ' Check this field against the source document.')));
+  });
+  asList(validation.coercions).forEach((c, i) => {
+    const path = c && typeof c.path === 'string' ? c.path : String(i);
+    out.push(flag('coercion:' + path, 'warning', 'coercion',
+      `The pipeline changed a value the extraction step returned in the wrong format: ${messageOf(c)}. Confirm the figure against the source document.`));
+  });
+  asList(validation.warnings).forEach((w, i) => {
+    const truncated = (w && w.code === 'max_tokens') || /max_tokens|truncat/i.test(messageOf(w));
+    out.push(truncated
+      ? flag('truncation:extraction', 'blocker', 'truncation',
+        `The extraction response was cut off (${messageOf(w)}). Fields may be missing or incomplete; regenerate the draft.`)
+      : flag('pipeline-warning:' + i, 'warning', 'pipeline_warning', `Extraction warning: ${messageOf(w)}`));
+  });
+  asList(memo._narrative_issues).forEach((issue, i) => {
+    out.push(issue && issue.code === 'truncated'
+      ? flag('truncation:narrative', 'blocker', 'truncation', `${messageOf(issue)} Regenerate the narrative.`)
+      : flag('narrative-normalization:' + i, 'warning', 'narrative_normalization',
+        `The narrative returned by the model was reshaped before use: ${messageOf(issue)}. Check the drafted prose.`));
+  });
+  return uniqueIds(out);
+}
+
 function calculationNoteFlags(memo) {
   return (Array.isArray(memo.calculation_notes) ? memo.calculation_notes : []).map((n, i) =>
     flag('calc-note:' + i, 'info', 'calculation_note', String(n)));
@@ -196,6 +248,9 @@ function assessUncertainty(memo, evidence, flags) {
   const vWarnings = flags.filter((f) => f.category === 'validation' && f.severity === 'warning').length;
   add(vBlockers ? 3 : 0, `${vBlockers} validation blocker(s)`);
   add(Math.min(2, vWarnings), `${vWarnings} validation warning(s)`);
+  add(flags.some((f) => f.category === 'truncation') ? 3 : 0, 'a model response was cut off');
+  const nPipeline = flags.filter((f) => ['schema_validation', 'coercion', 'narrative_normalization', 'pipeline_warning'].includes(f.category)).length;
+  add(Math.min(2, nPipeline), `${nPipeline} schema, coercion or narrative-shape diagnostic(s) from the pipeline`);
 
   return {
     level: score <= 1 ? 'low' : score <= 4 ? 'medium' : 'high',
@@ -227,6 +282,7 @@ export function buildReviewPacket(memo, { config = null } = {}) {
 
   const flags = [
     ...integrityFlags(evidence),
+    ...pipelineFlags(memo),
     ...validation,
     ...thresholdFlags(evidence),
     ...cashFlowNormalizationFlags(memo),

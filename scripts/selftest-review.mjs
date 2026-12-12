@@ -107,6 +107,35 @@ check('without config, threshold origin is reported as unknown (still flagged)',
   check('zero or missing other income/(expense) raises none', !buildReviewPacket(zero, { config }).flags.some((x) => x.category === 'cash_flow_normalization'), '');
 }
 
+// --- SBA-M1 / SBA-H3: pipeline diagnostics reach the reviewer -------------------
+{
+  const diag = clone(base);
+  diag._pipeline = { validation: {
+    schema_issues: [
+      { path: 'guarantors.0.net_worth', severity: 'warning', message: 'guarantors.0.net_worth: expected number or null, got object' },
+      { path: 'financial_analysis', severity: 'blocker', message: 'financial_analysis: expected object, got string (required field)' },
+    ],
+    coercions: [{ path: 'financial_analysis.net_income', original: '$1.2M', value: null, action: 'nulled', message: 'financial_analysis.net_income: expected a plain number, got "$1.2M" -- set to null' }],
+    warnings: [{ code: 'max_tokens', message: 'Response hit max_tokens (16000)' }],
+  } };
+  diag._narrative_issues = [{ code: 'normalized', message: 'strengths.0: an object was dropped (expected text)' }, { code: 'truncated', message: 'The narrative response was cut off.' }];
+  const p = buildReviewPacket(diag, { config });
+  const f = (id) => p.flags.find((x) => x.id === id);
+  check('an optional-field schema issue becomes a warning flag', f('schema:guarantors.0.net_worth') && f('schema:guarantors.0.net_worth').severity === 'warning', '');
+  check('a required-section type error becomes a blocker', f('schema:financial_analysis') && f('schema:financial_analysis').severity === 'blocker', '');
+  check('a coercion becomes a warning flag', f('coercion:financial_analysis.net_income') && f('coercion:financial_analysis.net_income').requires_acknowledgement, '');
+  check('extraction truncation (max_tokens) is a blocker', f('truncation:extraction') && f('truncation:extraction').severity === 'blocker', '');
+  check('narrative truncation is a blocker', f('truncation:narrative') && f('truncation:narrative').severity === 'blocker', '');
+  check('a narrative normalisation issue is a warning', f('narrative-normalization:0') && f('narrative-normalization:0').severity === 'warning', '');
+  check('blockers stop acceptance', p.review_requirements.can_accept_draft === false && p.review_requirements.blockers.length === 3, JSON.stringify(p.review_requirements.blockers));
+  check('uncertainty names the cut-off response', p.uncertainty.reasons.includes('a model response was cut off'), JSON.stringify(p.uncertainty.reasons));
+  const legacy = clone(base);
+  legacy._pipeline = { validation: { schema_issues: ['missing required key: collateral'], coercions: ['x: coerced "1" -> 1'], warnings: ['Response hit max_tokens (16000) — the extracted object may be truncated.'] } };
+  const lp = buildReviewPacket(legacy, { config });
+  check('older drafts with string diagnostics are still flagged', ['schema:0', 'coercion:0', 'truncation:extraction'].every((id) => lp.flags.some((x) => x.id === id)), JSON.stringify(lp.flags.map((x) => x.id)));
+  check('flag ids stay unique', new Set(p.flags.map((x) => x.id)).size === p.flags.length, '');
+}
+
 // --- integrity ------------------------------------------------------------------
 console.log('\nintegrity — stored figures are recomputed, not trusted');
 const tampered = clone(base); tampered.financial_analysis.dscr = 1.45;

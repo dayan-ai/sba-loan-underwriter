@@ -11,7 +11,6 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const workingDir = join(here, '..', '..');
-export const projectDir = join(workingDir, '..');
 
 /*
  * The runtime persona lives in a fenced block inside underwriter-system-prompt.md
@@ -62,9 +61,9 @@ const EXPORTS =
 
 const DRAFTING_EXPORTS =
   '\nreturn { buildNarrativeRequestBody, parseNarrativeResponse, buildGroqNarrativeRequestBody,' +
-  ' parseGroqNarrativeResponse, factCheckNarrative, extractFigureTokens, mergeNarrative,' +
+  ' parseGroqNarrativeResponse, normalizeNarrative, factCheckNarrative, extractFigureTokens, mergeNarrative,' +
   ' buildMemoPlaceholders, buildGoogleDocsReplaceActions, buildDocsApiBatchUpdateRequests, buildSheetRow, renderTemplateLocally,' +
-  ' NARRATIVE_MODEL, GROQ_NARRATIVE_MODEL, MAX_GUARANTOR_SLOTS, NOT_FOUND, PLACEHOLDER_SPECS, GUARANTOR_FIELD_SPECS };';
+  ' NARRATIVE_MODEL, GROQ_NARRATIVE_MODEL, GROQ_NARRATIVE_MAX_COMPLETION_TOKENS, MAX_NARRATIVE_BULLETS, MAX_NARRATIVE_TEXT_CHARS, MAX_GUARANTOR_SLOTS, NOT_FOUND, PLACEHOLDER_SPECS, GUARANTOR_FIELD_SPECS };';
 
 /* Optional overrides let selftest.mjs exercise alternate configs. */
 export function loadCore(overrides = {}) {
