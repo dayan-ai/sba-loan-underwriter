@@ -23,7 +23,7 @@ process.env.SUPABASE_PUBLIC_URL = MOCK;
 process.env.SUPABASE_ANON_KEY = MOCK_ANON_KEY;
 process.env.N8N_WEBHOOK_URL = MOCK + '/webhook/loan-job';
 process.env.N8N_WEBHOOK_SECRET = MOCK_WEBHOOK_SECRET;
-process.env.UPLOAD_TICKET_SECRET = 'selftest-ticket-secret-not-real-0123456789';
+process.env.UPLOAD_TICKET_SECRET = 'selftest-ticket-secret-not-real-not-real';
 process.env.LOG_LEVEL = 'info';
 
 // Structured log lines (one JSON object each) are captured for assertions

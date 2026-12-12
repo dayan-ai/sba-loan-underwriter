@@ -160,7 +160,7 @@ npm run check:workflow        # build and validate the n8n workflow without writ
 
 Coverage measured with `npm run coverage` on this release (c8, files listed in `.c8rc.json`: `review/`,
 `n8n/lib/`, `n8n/build-workflow.mjs`, `frontend/index.mjs`, `frontend/server/server.mjs`, `scripts/lib/`):
-**97.0 % of lines, 82.0 % of branches.** Caveat: in `n8n/build-workflow.mjs` the Code-node bodies are
+**97.0 % of lines, 81.9 % of branches** (branch figures vary by ±0.1 point between runs because a few timing-dependent paths are hit or not). Caveat: in `n8n/build-workflow.mjs` the Code-node bodies are
 template strings, so their lines count as covered without being executed (they are only compiled by
 `--check`). CI runs all of the above, plus the frontend typecheck/lint/tests/build, `npm audit
 --audit-level=high` for all three packages, a synthetic-data reproducibility check and a gitleaks scan.
