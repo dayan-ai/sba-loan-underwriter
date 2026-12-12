@@ -67,6 +67,11 @@ function narrativeSection(memo) {
   ].join('\n');
 }
 
+/**
+ * @param {Record<string, any>} packet  a buildReviewPacket() result
+ * @param {{ title?: string, memo?: Record<string, any>, provenanceNote?: string }} [options]
+ * @returns {string}
+ */
 export function renderReviewMarkdown(packet, { title, memo, provenanceNote } = {}) {
   const summary = (memo && memo.loan_summary) || {};
   const req = packet.review_requirements;

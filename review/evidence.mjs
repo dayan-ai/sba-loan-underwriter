@@ -21,7 +21,21 @@ const RATIO_TOLERANCE = 0.0001;
 const PERCENT_TOLERANCE = 0.01;
 const DEFAULT_MONTHS = 12;
 
-export const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+/**
+ * One row of the evidence ledger. Extracted, computed and configured rows add
+ * their own fields (source_documents, formula/inputs/integrity, threshold_status).
+ * @typedef {{ id: string, label: string, unit: string, value: number | null, provenance: string,
+ *   needs_review: boolean, review_reasons: string[], integrity?: string, unverified_inputs?: string[],
+ *   recomputed_value?: number | null, threshold_status?: string, [key: string]: unknown }} EvidenceItem
+ */
+
+/**
+ * @param {unknown} v
+ * @returns {v is number}
+ */
+export function isNum(v) {
+  return typeof v === 'number' && Number.isFinite(v);
+}
 
 export function getPath(obj, path) {
   return path.split('.').reduce((o, k) => (o === null || o === undefined ? undefined : o[k]), obj);
@@ -66,6 +80,7 @@ export function reviewReasonsFor(path, fieldsNeedingReview) {
   });
 }
 
+/** @returns {EvidenceItem} */
 function extractedItem(memo, path, label, unit, sources, flagged) {
   const value = getPath(memo, path);
   const reasons = reviewReasonsFor(path, flagged);
@@ -184,6 +199,7 @@ function unverifiedInputsOf(inputIds, itemsById) {
   return [...out];
 }
 
+/** @returns {EvidenceItem} */
 function computedItem(memo, spec, recomputed, flagged, itemsById) {
   const stored = getPath(memo, spec.id);
   const value = isNum(stored) ? stored : null;
@@ -220,6 +236,7 @@ function computedItem(memo, spec, recomputed, flagged, itemsById) {
   };
 }
 
+/** @returns {EvidenceItem} */
 function configuredItem(memo, path, label, unit, configKey, config) {
   const value = getPath(memo, path);
   const prov = (config && config.provenance && config.provenance[configKey]) || {};
@@ -236,12 +253,18 @@ function configuredItem(memo, path, label, unit, configKey, config) {
   };
 }
 
-/** The full evidence ledger for one draft memo. */
+/**
+ * The full evidence ledger for one draft memo.
+ * @param {Record<string, any>} memo
+ * @param {Record<string, any> | null} [config]
+ * @returns {EvidenceItem[]}
+ */
 export function buildEvidence(memo, config) {
   const meta = memo.extraction_meta || {};
   const sources = Array.isArray(meta.source_documents) ? meta.source_documents.slice() : [];
   const flagged = Array.isArray(meta.fields_needing_review) ? meta.fields_needing_review : [];
 
+  /** @type {EvidenceItem[]} */
   const extracted = EXTRACTED_FIELDS.map(([p, l, u]) => extractedItem(memo, p, l, u, sources, flagged));
   const guarantors = (Array.isArray(memo.guarantors) ? memo.guarantors : []).flatMap((g, i) =>
     GUARANTOR_FIELDS.map(([k, l, u]) =>

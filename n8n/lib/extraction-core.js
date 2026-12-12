@@ -310,6 +310,7 @@ function buildRequestBody(documents, loanTypeHint) {
   }
 
   const thresholds = resolveThresholds(loanTypeHint || null);
+  /** @type {Array<Record<string, any>>} */
   const content = [{ type: 'text', text: PRE_DOCUMENT_INJECTION_GUARD }];
 
   documents.forEach(function (doc) {
@@ -362,6 +363,7 @@ function buildGeminiRequestBody(documents, loanTypeHint) {
 
   const thresholds = resolveThresholds(loanTypeHint || null);
   // Same "sandwich" injection guard as the Anthropic path (SBA-L3).
+  /** @type {Array<Record<string, any>>} */
   const input = [{ type: 'text', text: PRE_DOCUMENT_INJECTION_GUARD }];
 
   documents.forEach(function (doc) {

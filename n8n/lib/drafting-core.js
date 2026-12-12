@@ -560,6 +560,7 @@ function getPath(obj, path) {
  * to a Google Doc (update-4 section 3): every token here is a merge tag the
  * real template needs to contain, in {{TOKEN}} form.
  */
+/** @type {Array<[string, string, (v: any) => string]>} */
 const PLACEHOLDER_SPECS = [
   ['loan_summary.borrower_legal_name', 'BORROWER_LEGAL_NAME', text],
   ['loan_summary.loan_amount_requested', 'LOAN_AMOUNT_REQUESTED', money],
@@ -626,6 +627,7 @@ const PLACEHOLDER_SPECS = [
   ['narrative_support.weaknesses', 'WEAKNESSES', function (v) { return list(v, 'None drafted.'); }],
 ];
 
+/** @type {Array<[string, string, (v: any) => string]>} */
 const GUARANTOR_FIELD_SPECS = [
   ['name', 'NAME', text],
   ['guaranty_type', 'GUARANTY_TYPE', text],

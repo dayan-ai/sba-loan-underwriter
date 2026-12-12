@@ -3,59 +3,81 @@ name: CI
 on:
   push:
   pull_request:
+  # Manual and weekly runs: gitleaks-action scans the FULL git history on
+  # workflow_dispatch and schedule events (push / pull_request scan only the
+  # new commits).
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"
 
 permissions:
   contents: read
 
+# Actions are pinned to full commit SHAs (tag in the comment); update them
+# deliberately, e.g. gh api repos/<owner>/<repo>/git/ref/tags/<tag>.
 jobs:
   backend:
-    name: Pipeline, review layer, API and RLS tests
+    name: Pipeline, review layer, eval, API and RLS tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: |
             package-lock.json
             frontend/server/package-lock.json
       - run: npm ci
-      # selftest, selftest-review, selftest-uploads, selftest-rls (real Postgres
-      # via PGlite), and a check that examples/ matches the current code.
-      - run: npm test
       - run: npm ci --prefix frontend/server
-      - run: npm run test:server
+      - name: Workflow generator check (builds and validates; writes nothing)
+        run: npm run check:workflow
+      - name: Type-check review/*.mjs and n8n/lib/*.js (tsc --checkJs)
+        run: npm run typecheck
+      # npm test (selftest, selftest-review, selftest-uploads, selftest-rls on
+      # real Postgres via PGlite, examples drift check, guardrail eval --check,
+      # workflow check) plus test:server, under c8; prints the coverage table.
+      - name: Tests with coverage
+        run: npm run coverage
+      - name: Dependency audit (root, frontend/server)
+        run: |
+          npm audit --audit-level=high
+          npm audit --audit-level=high --prefix frontend/server
 
   frontend:
-    name: Frontend typecheck, lint and static build
+    name: Frontend typecheck, lint, tests and static build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend/web
     env:
       NEXT_TELEMETRY_DISABLED: 1
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: frontend/web/package-lock.json
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      - run: npm test
       - run: npm run build
+      - run: npm audit --audit-level=high
 
   synthetic-data:
     name: Synthetic fixtures are reproducible
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
-      - run: pip install "reportlab>=4,<6"
+      - run: pip install -r synthetic/requirements.txt
       - run: python synthetic/generate.py
       # PDFs embed a creation timestamp; the ground truth must not change.
       - run: git diff --exit-code -- 'synthetic/out/*/ground-truth.json'
@@ -63,10 +85,11 @@ jobs:
   secret-scan:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
