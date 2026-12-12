@@ -276,82 +276,105 @@ function parseGroqNarrativeResponse(apiResponse) {
 // --- fact-checking the narrative against locked data (best-effort, soft) ---
 
 /*
- * Not a hard gate — a diagnostic. Walks every numeric leaf in the computed
- * object (plus array lengths, plus 0-20 as a generous "small count a human
- * would use narratively" band) into a known-good set, then flags any
- * number-like token in the drafted prose that doesn't loosely match one of
- * them. Expect some false positives (a mentioned year, a rounded figure
- * phrased differently) — it exists to catch an outright fabricated figure,
- * not to be a zero-noise filter. Flagged items are surfaced for human review,
- * never used to silently reject a draft.
+ * Not a hard gate — a diagnostic. Every figure written in the prose is read
+ * WITH its context (a leading $, a trailing %, an "x" multiple, a scale word
+ * such as k / million / bn) and taken to mean what it says at the precision it
+ * is written: "1.85x" means 1.845–1.855, "$3.1 million" means 3.05–3.15
+ * million, "72.5%" means 72.45–72.55 (or 0.7245–0.7255 when the data holds a
+ * fraction). It is accepted only if some figure in the validated data (a
+ * numeric field, a number inside a text field, or an array length) lies in
+ * that interval. Small bare integers (0–20 with no decimal, $, %, x or scale)
+ * pass as narrative counts ("two guarantors", "3 years"). A flagged figure is
+ * surfaced for human review, never used to silently reject a draft.
  */
-function addKnownNumber(n, out) {
-  // Prose often drops a sign ("other expense of $15,000" for -15000), so the
-  // magnitude counts as known too.
-  [n, Math.abs(n)].forEach(function (v) {
-    out.add(Math.round(v));
-    out.add(Math.round(v * 100) / 100);
-  });
+const SMALL_COUNT_MAX = 20;
+const SCALE_WORDS = { k: 1e3, thousand: 1e3, m: 1e6, mm: 1e6, mn: 1e6, million: 1e6, bn: 1e9, billion: 1e9 };
+// (sign)($)(integer part)(.fraction)(%|percent | x | scale word). The scale
+// word must not be followed by a letter or digit, so "12 months" is the bare
+// integer 12, never 12 million.
+const FIGURE_TOKEN_RE =
+  /(\()?([-−])?(\$\s?)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?:\s?(%|percent\b)|\s?([x×])(?![A-Za-z0-9])|\s?(thousand|million|billion|mm|mn|bn|k|m)(?![A-Za-z0-9]))?(\))?/gi;
+
+/** Every figure-like token in `text`, with the value and precision it states. */
+function extractFigureTokens(text) {
+  if (typeof text !== 'string' || !text) return [];
+  const out = [];
+  FIGURE_TOKEN_RE.lastIndex = 0;
+  let m;
+  while ((m = FIGURE_TOKEN_RE.exec(text)) !== null) {
+    const fraction = m[5] || '';
+    const scaleWord = m[8] ? m[8].toLowerCase() : '';
+    const scale = scaleWord ? SCALE_WORDS[scaleWord] : 1;
+    const value = Number(m[4].replace(/,/g, '') + (fraction ? '.' + fraction : '')) * scale;
+    if (!isFinite(value)) continue;
+    const percent = Boolean(m[6]);
+    const multiple = Boolean(m[7]);
+    out.push({
+      raw: m[0].trim(),
+      value: value,
+      halfWidth: 0.5 * Math.pow(10, -fraction.length) * scale,
+      percent: percent,
+      bare: !fraction && !m[3] && !percent && !multiple && !scaleWord,
+    });
+  }
+  return out;
 }
 
-function collectKnownNumbers(obj, out) {
+function collectKnownMagnitudes(obj, out) {
   if (obj === null || obj === undefined) return;
+  // Prose often drops a sign ("other expense of $15,000" for -15000), so
+  // magnitudes are compared.
   if (typeof obj === 'number' && isFinite(obj)) {
-    addKnownNumber(obj, out);
+    out.push(Math.abs(obj));
     return;
   }
   // Numbers inside text fields (a street number, a NAICS code, a year in a
-  // date or file name) are facts from the documents too -- without this they
-  // were reported as "unsupported" when the narrative repeated them.
+  // date or file name) are facts from the documents too.
   if (typeof obj === 'string') {
-    extractNumberTokens(obj).forEach(function (n) { addKnownNumber(n, out); });
+    extractFigureTokens(obj).forEach(function (t) {
+      out.push(Math.abs(t.value));
+      if (t.percent) out.push(Math.abs(t.value) / 100);
+    });
     return;
   }
   if (Array.isArray(obj)) {
-    out.add(obj.length);
-    obj.forEach(function (v) { collectKnownNumbers(v, out); });
+    out.push(obj.length);
+    obj.forEach(function (v) { collectKnownMagnitudes(v, out); });
     return;
   }
   if (typeof obj === 'object') {
-    Object.values(obj).forEach(function (v) { collectKnownNumbers(v, out); });
+    Object.keys(obj).forEach(function (k) { collectKnownMagnitudes(obj[k], out); });
   }
 }
 
-function extractNumberTokens(text) {
-  if (!text) return [];
-  const matches = text.match(/\(?-?\$?\d[\d,]*(?:\.\d+)?%?\)?/g) || [];
-  return matches
-    .map(function (m) {
-      const neg = /^\(.*\)$/.test(m);
-      const n = Number(m.replace(/[^0-9.]/g, ''));
-      return isFinite(n) ? (neg ? -n : n) : null;
-    })
-    .filter(function (n) { return n !== null; });
+function tokenIsSupported(token, known) {
+  if (token.bare && token.value <= SMALL_COUNT_MAX) return true;
+  const candidates = [[Math.abs(token.value), token.halfWidth]];
+  if (token.percent) candidates.push([Math.abs(token.value) / 100, token.halfWidth / 100]);
+  return candidates.some(function (c) {
+    const tolerance = c[1] + 1e-9 * Math.max(1, c[0]);
+    return known.some(function (k) { return Math.abs(k - c[0]) <= tolerance; });
+  });
 }
 
 // Model-written or diagnostic text: numbers in these never count as "known",
 // so a figure invented in an earlier AI step cannot vouch for itself here.
-const FACT_CHECK_EXCLUDED_KEYS = ['narrative_support', 'calculation_notes', '_narrative_fact_check', '_drafting', '_pipeline', '_review'];
+const FACT_CHECK_EXCLUDED_KEYS = ['narrative_support', 'calculation_notes', '_narrative_fact_check', '_narrative_issues', '_drafting', '_pipeline', '_review'];
 
 function factCheckNarrative(computed, narrative) {
-  const known = new Set();
+  const known = [];
   const source = Object.assign({}, computed);
   FACT_CHECK_EXCLUDED_KEYS.forEach(function (k) { delete source[k]; });
   if (source.extraction_meta) {
     source.extraction_meta = Object.assign({}, source.extraction_meta, { fields_needing_review: [] });
   }
-  collectKnownNumbers(source, known);
-  for (let i = 0; i <= 20; i++) known.add(i);
+  collectKnownMagnitudes(source, known);
 
   const flagged = [];
   const texts = [narrative.regarding_summary].concat(narrative.strengths || [], narrative.weaknesses || []);
   texts.forEach(function (t) {
-    extractNumberTokens(t).forEach(function (n) {
-      const rounded = Math.round(n);
-      const twoDp = Math.round(n * 100) / 100;
-      if (!known.has(rounded) && !known.has(twoDp) && !known.has(n)) {
-        flagged.push({ text: t, number: n });
-      }
+    extractFigureTokens(t).forEach(function (token) {
+      if (!tokenIsSupported(token, known)) flagged.push({ text: t, token: token.raw, value: token.value });
     });
   });
   return flagged;
@@ -366,7 +389,7 @@ function mergeNarrative(computed, narrative) {
   };
   computed._narrative_fact_check = flagged.length
     ? flagged.map(function (f) {
-        return 'possible unsupported figure "' + f.number + '" in: "' + f.text + '"';
+        return 'possible unsupported figure "' + f.token + '" in: "' + f.text + '"';
       })
     : [];
   return computed;

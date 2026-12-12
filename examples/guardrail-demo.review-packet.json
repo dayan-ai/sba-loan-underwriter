@@ -697,7 +697,7 @@
       "id": "narrative-figure:1",
       "severity": "warning",
       "category": "narrative_unsupported_figure",
-      "message": "Narrative fact-check: possible unsupported figure \"47.3\" in: \"Revenue grew 47.3% year over year.\" Verify the figure or remove it.",
+      "message": "Narrative fact-check: possible unsupported figure \"47.3%\" in: \"Revenue grew 47.3% year over year.\" Verify the figure or remove it.",
       "requires_acknowledgement": true
     },
     {

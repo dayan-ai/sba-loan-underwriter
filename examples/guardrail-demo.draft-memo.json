@@ -213,6 +213,6 @@
   ],
   "_narrative_fact_check": [
     "possible unsupported figure \"62\" in: \"The principal, a 62-year-old married woman, has deep community ties.\"",
-    "possible unsupported figure \"47.3\" in: \"Revenue grew 47.3% year over year.\""
+    "possible unsupported figure \"47.3%\" in: \"Revenue grew 47.3% year over year.\""
   ]
 }

@@ -1,5 +1,7 @@
 /* Offline checks for the extraction pipeline. No API key or network needed. */
 
+import { readFileSync } from 'node:fs';
+
 import { loadCore, loadConfig, loadSchema, loadDraftingCore, loadSystemPrompt } from './lib/load-core.mjs';
 
 const schema = loadSchema();
@@ -267,6 +269,23 @@ const invented = drafting.mergeNarrative(JSON.parse(JSON.stringify(computed)), {
   regarding_summary: null, strengths: ['Both guarantors have credit scores above 700.'], weaknesses: [],
 });
 check('an invented benchmark (700) is still flagged', invented._narrative_fact_check.some((f) => f.includes('"700"')), JSON.stringify(invented._narrative_fact_check));
+
+// SBA-H1 regression (audit probe E11): figures are read with their context
+// and precision. Stored cypress-ridge draft: DSCR 0.9583, DSCR before
+// distributions 1.3333, rate 8.5%, revenue $2,840,000, loan $1,160,000, LTV 72.5%.
+const cypressMemo = JSON.parse(readFileSync(new URL('../examples/cypress-ridge.draft-memo.json', import.meta.url), 'utf8'));
+const factCheckOne = (sentence) => drafting.factCheckNarrative(cypressMemo, { regarding_summary: sentence, strengths: [], weaknesses: [] });
+for (const sentence of ['DSCR of 1.85x.', 'DSCR of 2.4.', 'Interest rate is 6.5%.', 'Revenue of $3.1 million.']) {
+  check(`an invented ratio / rate / scaled figure is flagged: "${sentence}"`, factCheckOne(sentence).length === 1, JSON.stringify(factCheckOne(sentence)));
+}
+for (const sentence of ['DSCR of 0.96.', 'DSCR of 1.33x before distributions.', 'Revenue of $2.84 million.', 'A loan of $1,160,000.', 'LTV of 72.5%.', 'Revenue of about $3 million.']) {
+  check(`a figure matching the data at its stated precision is accepted: "${sentence}"`, factCheckOne(sentence).length === 0, JSON.stringify(factCheckOne(sentence)));
+}
+check('the flag quotes the figure as written', (factCheckOne('DSCR of 1.85x.')[0] || {}).token === '1.85x', JSON.stringify(factCheckOne('DSCR of 1.85x.')));
+check('"12 months" is the small count 12, not 12 million', factCheckOne('Covers 12 months of operations.').length === 0, JSON.stringify(factCheckOne('Covers 12 months of operations.')));
+check('a decimal below 20 no longer passes as a "small count" (e.g. 2.5)', factCheckOne('Coverage of 2.5 times.').length === 1, JSON.stringify(factCheckOne('Coverage of 2.5 times.')));
+check('a percentage is also compared as a fraction (95.83% vs a DSCR of 0.9583)', factCheckOne('Coverage of 95.83%.').length === 0, JSON.stringify(factCheckOne('Coverage of 95.83%.')));
+check('mergeNarrative message quotes the written token', drafting.mergeNarrative(structuredClone(cypressMemo), { regarding_summary: 'DSCR of 1.85x.', strengths: [], weaknesses: [] })._narrative_fact_check[0].includes('"1.85x"'), '');
 
 const laundered = JSON.parse(JSON.stringify(computed));
 laundered.narrative_support = { regarding_summary: 'Revenue grew 47.3%.', strengths: [], weaknesses: [] };

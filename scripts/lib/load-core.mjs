@@ -62,7 +62,7 @@ const EXPORTS =
 
 const DRAFTING_EXPORTS =
   '\nreturn { buildNarrativeRequestBody, parseNarrativeResponse, buildGroqNarrativeRequestBody,' +
-  ' parseGroqNarrativeResponse, factCheckNarrative, mergeNarrative,' +
+  ' parseGroqNarrativeResponse, factCheckNarrative, extractFigureTokens, mergeNarrative,' +
   ' buildMemoPlaceholders, buildGoogleDocsReplaceActions, buildDocsApiBatchUpdateRequests, buildSheetRow, renderTemplateLocally,' +
   ' NARRATIVE_MODEL, GROQ_NARRATIVE_MODEL, MAX_GUARANTOR_SLOTS, NOT_FOUND, PLACEHOLDER_SPECS, GUARANTOR_FIELD_SPECS };';
 
