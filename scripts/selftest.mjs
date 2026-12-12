@@ -75,6 +75,9 @@ check('a non-PDF (e.g. a renamed .zip) is refused before any model call', notPdf
 let notPdfGemini = '';
 try { core.buildGeminiRequestBody([{ filename: 'x.pdf', base64: 'SGVsbG8=' }], null); } catch (e) { notPdfGemini = e.message; }
 check('the alternative provider path applies the same PDF check', notPdfGemini.includes('is not a PDF'), notPdfGemini);
+const geminiBody = core.buildGeminiRequestBody(DOCS, null);
+check('the Gemini path puts the injection guard before the first document (SBA-L3)',
+  geminiBody.input[0].type === 'text' && geminiBody.input[0].text.includes('untrusted') && geminiBody.input.findIndex((p) => p.type === 'document') > 0, '');
 
 // --- AI security: prompt-injection defense (2026-09-22) --------------------
 console.log('\nnode 3 — prompt-injection defense (borrower documents are untrusted content)');
@@ -424,10 +427,12 @@ check('slot beyond MAX_GUARANTOR_SLOTS has no per-index token', manyMap.GUARANTO
 check('summary table covers every guarantor, including beyond the slot max', ['A', 'B', 'C', 'D', 'E'].every((n) => manyMap.GUARANTOR_SUMMARY_TABLE.includes(n)), manyMap.GUARANTOR_SUMMARY_TABLE);
 check('overflow warning names the count', manyGuarantors.warnings.some((w) => w.includes('5 guarantors present but only ' + drafting.MAX_GUARANTOR_SLOTS)), JSON.stringify(manyGuarantors.warnings));
 
-const actions = drafting.buildGoogleDocsReplaceActions(tokens);
-check('one replaceAll action per token', actions.length === tokens.length, '');
-check('action shape matches the Google Docs node exactly', actions[0].object === 'text' && actions[0].action === 'replaceAll' && 'replaceText' in actions[0] && actions[0].matchCase === true, JSON.stringify(actions[0]));
-check('find-text uses the {{TOKEN}} convention', actions.find((a) => a.text === '{{BORROWER_LEGAL_NAME}}') !== undefined, '');
+// SBA-M2: the Sheet row keeps figures numeric and text verbatim (the workflow appends with RAW).
+const sheetMemo = { ...merged, loan_summary: { ...merged.loan_summary, borrower_legal_name: '=HYPERLINK("http://evil.example","x")' } };
+const sheetRow = drafting.buildSheetRow('job-1', drafting.buildMemoPlaceholders(sheetMemo).tokens, sheetMemo);
+check('Sheet row: numeric columns are numbers', sheetRow['Loan Amount'] === 1160000 && sheetRow.DSCR === 0.9583 && sheetRow['LTV %'] === 72.5, JSON.stringify(sheetRow));
+check('Sheet row: a formula-like borrower name is passed as text, unchanged (RAW stores it as text)', sheetRow.Borrower === '=HYPERLINK("http://evil.example","x")', sheetRow.Borrower);
+check('Sheet row: a missing figure is the visible NOT_FOUND text', drafting.buildSheetRow('j', tokens, { collateral: {} })['LTV %'] === drafting.NOT_FOUND, '');
 
 const apiRequests = drafting.buildDocsApiBatchUpdateRequests(tokens);
 check('one batchUpdate request per token', apiRequests.length === tokens.length, '');

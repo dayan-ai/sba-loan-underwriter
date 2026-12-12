@@ -62,7 +62,7 @@ const EXPORTS =
 const DRAFTING_EXPORTS =
   '\nreturn { buildNarrativeRequestBody, parseNarrativeResponse, buildGroqNarrativeRequestBody,' +
   ' parseGroqNarrativeResponse, normalizeNarrative, factCheckNarrative, extractFigureTokens, mergeNarrative,' +
-  ' buildMemoPlaceholders, buildGoogleDocsReplaceActions, buildDocsApiBatchUpdateRequests, buildSheetRow, renderTemplateLocally,' +
+  ' buildMemoPlaceholders, buildDocsApiBatchUpdateRequests, buildSheetRow, renderTemplateLocally,' +
   ' NARRATIVE_MODEL, GROQ_NARRATIVE_MODEL, GROQ_NARRATIVE_MAX_COMPLETION_TOKENS, MAX_NARRATIVE_BULLETS, MAX_NARRATIVE_TEXT_CHARS, MAX_GUARANTOR_SLOTS, NOT_FOUND, PLACEHOLDER_SPECS, GUARANTOR_FIELD_SPECS };';
 
 /* Optional overrides let selftest.mjs exercise alternate configs. */

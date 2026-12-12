@@ -9,7 +9,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node scripts/selftest.mjs && node scripts/selftest-review.mjs && node scripts/selftest-uploads.mjs && node scripts/selftest-rls.mjs && node scripts/demo-review.mjs --check",
+    "test": "node scripts/selftest.mjs && node scripts/selftest-review.mjs && node scripts/selftest-uploads.mjs && node scripts/selftest-rls.mjs && node scripts/demo-review.mjs --check && node n8n/build-workflow.mjs --check",
+    "check:workflow": "node n8n/build-workflow.mjs --check",
     "test:server": "node scripts/selftest-server.mjs",
     "demo": "node scripts/demo-review.mjs"
   },

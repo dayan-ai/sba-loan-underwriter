@@ -27,6 +27,7 @@ const MAX_TOKENS = 16000;
 const TOOL_NAME = 'extract_loan_data';
 
 /*
+ * EXPERIMENTAL / not wired in production (the n8n workflow uses Anthropic).
  * Gemini extraction path — extraction step only (alternative provider).
  * Confirmed against ai.google.dev's own raw docs (not a summarized/paraphrased
  * source) before wiring this in:
@@ -360,7 +361,8 @@ function buildGeminiRequestBody(documents, loanTypeHint) {
   }
 
   const thresholds = resolveThresholds(loanTypeHint || null);
-  const input = [];
+  // Same "sandwich" injection guard as the Anthropic path (SBA-L3).
+  const input = [{ type: 'text', text: PRE_DOCUMENT_INJECTION_GUARD }];
 
   documents.forEach(function (doc) {
     assertPdfDocument(doc, 'buildGeminiRequestBody');

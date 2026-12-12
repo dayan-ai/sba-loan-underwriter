@@ -18,8 +18,10 @@
  * into scope by the caller before this runs.
  */
 
-// Same tier as extraction (update-2 section 6) — no reason for a third model tier
-// on a smaller, simpler prose task.
+// EXPERIMENTAL / not wired in production: the n8n workflow drafts the
+// narrative with Groq (buildGroqNarrativeRequestBody below). This Anthropic
+// path is kept for scripts and tests and shares the same instruction and
+// normalisation.
 const NARRATIVE_MODEL = 'claude-sonnet-5';
 const NARRATIVE_MAX_TOKENS = 4000;
 const NARRATIVE_TOOL_NAME = 'draft_narrative';
@@ -686,22 +688,11 @@ function buildMemoPlaceholders(computed) {
   return { tokens: tokens, warnings: warnings };
 }
 
-/* Shape expected by n8n's Google Docs node, "Update" operation, actionsUi param.
- * Kept for reference — update-7 item 1 found this whole-parameter expression
- * risks being silently rewritten by the node's own NDV UI (it collapses a raw
- * `={{ expression }}` actionsUi array into a static "Action Fields" summary the
- * moment a human opens the node), so production now uses
- * buildDocsApiBatchUpdateRequests() through a plain HTTP Request node instead. */
-function buildGoogleDocsReplaceActions(tokens) {
-  return tokens.map(function (t) {
-    return { object: 'text', action: 'replaceAll', text: '{{' + t.token + '}}', replaceText: t.value, matchCase: true };
-  });
-}
-
 /* Shape expected by the raw Google Docs API, documents.batchUpdate — one
  * replaceAllText request per token. Used directly by an HTTP Request node
  * (predefinedCredentialType: googleDocsOAuth2Api), sidestepping the native
- * n8n Google Docs node's fragile actionsUi parameter (see note above). */
+ * n8n Google Docs node, whose actionsUi expression its own editor UI silently
+ * rewrites when a person opens the node. */
 function buildDocsApiBatchUpdateRequests(tokens) {
   return tokens.map(function (t) {
     return { replaceAllText: { containsText: { text: '{{' + t.token + '}}', matchCase: true }, replaceText: t.value } };
@@ -709,24 +700,30 @@ function buildDocsApiBatchUpdateRequests(tokens) {
 }
 
 /*
- * update-6 section 2 — Sheets output branch. One flat row per loan, reusing
- * the same already-formatted `tokens` buildMemoPlaceholders() produced (no
- * second copy of the money/percent/ratio formatting logic). Column keys are
- * the exact Google Sheet header names — the Sheets node writes in
- * "Map Automatically" mode, matching by these key names verbatim, so renaming
- * a key here means renaming the header in the sheet too.
+ * Sheets output branch: one flat row per loan. Keys are the master Sheet's
+ * header names. Text columns reuse the formatted `tokens` from
+ * buildMemoPlaceholders(); numeric columns carry the memo's NUMBERS (SBA-M2)
+ * because the workflow appends with valueInputOption=RAW, which stores values
+ * exactly as sent: text is never parsed (so a borrower name beginning with
+ * "=" cannot become a formula) and a number stays a number. A missing figure
+ * is written as the visible NOT_FOUND text, as in the memo.
  */
-function buildSheetRow(jobId, tokens) {
+function sheetNumber(memo, path) {
+  const v = getPath(memo || {}, path);
+  return typeof v === 'number' && isFinite(v) ? v : NOT_FOUND;
+}
+
+function buildSheetRow(jobId, tokens, memo) {
   const byToken = {};
   tokens.forEach(function (t) { byToken[t.token] = t.value; });
   return {
     'Job ID': jobId,
     'Processed At': new Date().toISOString(),
     'Borrower': byToken.BORROWER_LEGAL_NAME,
-    'Loan Amount': byToken.LOAN_AMOUNT_REQUESTED,
-    'DSCR': byToken.DSCR,
-    'DSCR (Before Distributions)': byToken.DSCR_BEFORE_DISTRIBUTIONS,
-    'LTV %': byToken.LTV_PCT,
+    'Loan Amount': sheetNumber(memo, 'loan_summary.loan_amount_requested'),
+    'DSCR': sheetNumber(memo, 'financial_analysis.dscr'),
+    'DSCR (Before Distributions)': sheetNumber(memo, 'financial_analysis.dscr_before_distributions'),
+    'LTV %': sheetNumber(memo, 'collateral.ltv_pct'),
     'Guarantor Summary': byToken.GUARANTOR_SUMMARY_TABLE,
     'Narrative Summary': byToken.REGARDING_SUMMARY,
   };

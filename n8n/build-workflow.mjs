@@ -5,10 +5,16 @@
  * schema, the underwriter system prompt, and the threshold config as consts —
  * the same three values scripts/lib/load-core.mjs injects locally.
  *
- *   node n8n/build-workflow.mjs
+ *   node n8n/build-workflow.mjs           build and write the workflow JSON
+ *   node n8n/build-workflow.mjs --check   build and validate only; writes nothing
+ *                                         (CI; needs no credentials or settings)
+ *
+ * Known limitation: the Code-node bodies below live in template strings, so
+ * they are syntax-checked by --check but not linted or type-checked.
  */
 
 import { writeFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -61,6 +67,13 @@ const WEBHOOK_SECRET_CREDENTIAL = cred('N8N_CRED_WEBHOOK_SECRET_ID', 'Webhook Sh
 const ANTHROPIC_CREDENTIAL = cred('N8N_CRED_ANTHROPIC_ID', 'Anthropic x-api-key');
 const GROQ_CREDENTIAL = cred('N8N_CRED_GROQ_ID', 'Groq Bearer Token');
 
+// Model calls (SBA-M5): per-attempt timeout and bounded retries. Worst case
+// per call is MODEL_CALL_RETRY.maxTries x MODEL_CALL_TIMEOUT_MS plus the waits
+// (~30 min); JOB_STALL_MINUTES in frontend/index.mjs (default 45) sits above
+// that, so a job is only reported as stalled once no live attempt can remain.
+const MODEL_CALL_TIMEOUT_MS = 600000;
+const MODEL_CALL_RETRY = { retryOnFail: true, maxTries: 3, waitBetweenTries: 5000 };
+
 // --- Sheets output branch (update-6 section 2) -----------------------------
 //
 // One master spreadsheet per organization, one row per loan (verified with a real
@@ -89,25 +102,23 @@ const GOOGLE_SHEETS_CREDENTIAL = cred('N8N_CRED_GOOGLE_SHEETS_ID', 'Google Sheet
 // small.
 const DEFAULT_DAILY_JOB_LIMIT = 12;
 const DAILY_LIMIT_MESSAGE = 'Daily job limit reached for this organization';
-// Stable, machine-readable companion to DAILY_LIMIT_MESSAGE (2026-09-22):
-// loan_jobs.error_code, read verbatim by the frontend (app.js / the future
-// Next.js app) instead of pattern-matching the human-readable message above,
-// which is free to change wording (as it just did, gaining a "(N/day)" suffix
-// for the per-organization limit) without silently breaking that check again.
+// Stable, machine-readable companion to DAILY_LIMIT_MESSAGE: loan_jobs.error_code,
+// read verbatim by the API and the Next.js UI instead of pattern-matching the
+// human-readable message above, whose wording is free to change.
 const DAILY_LIMIT_ERROR_CODE = 'daily_limit_reached';
 
 // --- Supabase glue (update-5 section 3) ------------------------------------
 //
 // SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY / SUPABASE_STORAGE_BUCKET are
-// container environment variables (the key via Secrets Manager, same pattern
+// container environment variables of the n8n service (deploy/oracle/.env, same
 // as DB_POSTGRESDB_PASSWORD and N8N_ENCRYPTION_KEY) — never baked into this
 // workflow JSON. Every node below reads them independently via $env rather
 // than passing the key through item data, so it never lands in n8n's
 // execution history/DB in plaintext.
 //
-// Flow: Webhook receives { job_id } -> Load Job (fetch loan_jobs row) ->
-// Check Daily Usage (update-6 section 3 circuit breaker) -> Mark Extracting ->
-// Download Borrower Documents (from Supabase Storage, replaces the old
+// Flow: Webhook receives { job_id } -> Load Job (atomically claims the row:
+// uploaded -> extracting) -> Load Org Config -> Check Daily Usage (circuit
+// breaker) -> Download Borrower Documents (from Supabase Storage, replaces the old
 // local-glob Read node) -> the existing extraction/calculation/narrative
 // pipeline, UNCHANGED -> Mark Drafting (also stores extracted_json) -> ... ->
 // Build Memo Placeholders -> Build Sheet Row -> Append Row to Master Sheet ->
@@ -121,19 +132,15 @@ const DAILY_LIMIT_ERROR_CODE = 'daily_limit_reached';
 // Docs API hiccup on any single loan can't block Update Job (Results), which
 // must always run.
 //
-// Known gap, flagged rather than silently skipped: there is no error-path
-// wiring back to loan_jobs (status='error', error_message=...) yet. A
-// pipeline failure currently just fails the n8n execution and leaves the row
-// at its last status. Proper handling needs an n8n Error Workflow wired via
-// workflow settings — real scope, deliberately left for a follow-up rather
-// than bolted on inside the Code nodes, which would mean touching the
-// "unchanged" extraction/calculation/narrative logic to give it I/O
-// side effects it doesn't have today.
+// Failures inside the guarded nodes are routed to "Mark Job Failed" (see
+// below), which sets status='error'. Failures outside them (n8n itself dying
+// mid-run) leave the row at extracting/drafting; the API reports such a job
+// as `stalled` after JOB_STALL_MINUTES (frontend/index.mjs).
 
 const loadJob = `
 const jobId = ($json.body && $json.body.job_id) || $json.job_id;
-if (!jobId) {
-  throw new Error('Webhook payload missing "job_id". Expected POST body: { "job_id": "<uuid>" }.');
+if (!jobId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(jobId))) {
+  throw new Error('Webhook payload "job_id" is missing or not a UUID. Expected POST body: { "job_id": "<uuid>" }.');
 }
 
 const SUPABASE_URL = $env.SUPABASE_URL;
@@ -142,19 +149,32 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   throw new Error('SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set on the n8n container.');
 }
 
-const rows = await this.helpers.httpRequest({
-  method: 'GET',
+// Claim the job atomically, before any AI call: one PATCH moves the row from
+// 'uploaded' to 'extracting' and returns it. A replayed or duplicated webhook
+// for a job that is already running, done, reviewed or failed matches no row,
+// so it claims nothing -- and then this node returns NO items, which ends the
+// execution here: no AI call is billed and no stored draft or review is
+// overwritten. Deliberately not a throw: that would route to "Mark Job
+// Failed" and could flip a job another execution is still processing.
+const claimed = await this.helpers.httpRequest({
+  method: 'PATCH',
   url: SUPABASE_URL + '/rest/v1/loan_jobs',
-  qs: { id: 'eq.' + jobId, select: '*' },
-  headers: { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + SUPABASE_SERVICE_ROLE_KEY },
+  qs: { id: 'eq.' + jobId, status: 'eq.uploaded', select: '*' },
+  headers: {
+    apikey: SUPABASE_SERVICE_ROLE_KEY,
+    Authorization: 'Bearer ' + SUPABASE_SERVICE_ROLE_KEY,
+    'Content-Type': 'application/json',
+    Prefer: 'return=representation',
+  },
+  body: { status: 'extracting' },
   json: true,
 });
 
-if (!Array.isArray(rows) || rows.length === 0) {
-  throw new Error('No loan_jobs row found for id ' + jobId + '.');
+if (!Array.isArray(claimed) || claimed.length === 0) {
+  return [];
 }
 
-const job = rows[0];
+const job = claimed[0];
 if (!Array.isArray(job.input_file_refs) || job.input_file_refs.length === 0) {
   throw new Error('loan_jobs.' + jobId + '.input_file_refs is empty — nothing to process.');
 }
@@ -289,28 +309,6 @@ if (countToday >= DAILY_JOB_LIMIT) {
   });
   throw new Error('Daily trial limit reached (' + countToday + '/' + DAILY_JOB_LIMIT + ') — blocked job ' + jobId + ' before any AI calls.');
 }
-
-return $input.all();
-`;
-
-const markExtracting = `
-const jobId = $('Load Job').first().json.jobId;
-const SUPABASE_URL = $env.SUPABASE_URL;
-const SUPABASE_SERVICE_ROLE_KEY = $env.SUPABASE_SERVICE_ROLE_KEY;
-
-await this.helpers.httpRequest({
-  method: 'PATCH',
-  url: SUPABASE_URL + '/rest/v1/loan_jobs',
-  qs: { id: 'eq.' + jobId },
-  headers: {
-    apikey: SUPABASE_SERVICE_ROLE_KEY,
-    Authorization: 'Bearer ' + SUPABASE_SERVICE_ROLE_KEY,
-    'Content-Type': 'application/json',
-    Prefer: 'return=minimal',
-  },
-  body: { status: 'extracting' },
-  json: true,
-});
 
 return $input.all();
 `;
@@ -695,26 +693,27 @@ const buildPlaceholders = DRAFTING_PREAMBLE + `
 const merged = $input.first().json.merged;
 const { tokens, warnings } = buildMemoPlaceholders(merged);
 // docsApiRequests feeds "Update Doc" (a plain HTTP Request node calling
-// documents.batchUpdate directly — see that node's notes for why, update-7
-// item 1). actionsUi is kept only as a documented fallback for the native
-// Google Docs node's actionsUi parameter, not consumed by anything live.
+// documents.batchUpdate directly — see that node's notes for why).
 const docsApiRequests = buildDocsApiBatchUpdateRequests(tokens);
-const actionsUi = { actionFields: buildGoogleDocsReplaceActions(tokens) };
 
 // Same convention as Calculations' _pipeline: the schema-shaped object stays
 // clean at the top level; pipeline-only detail lives in a namespaced key.
 return [{
   json: {
     ...merged,
-    _drafting: { tokens, warnings, actionsUi, docsApiRequests },
+    _drafting: { tokens, warnings, docsApiRequests },
   },
 }];
 `;
 
 const buildSheetRowCode = DRAFTING_PREAMBLE + `
 const jobId = $('Load Job').first().json.jobId;
-const tokens = $input.first().json._drafting.tokens;
-const row = buildSheetRow(jobId, tokens);
+const memo = $input.first().json;
+const tokens = memo._drafting.tokens;
+// Numeric columns carry numbers from the memo; text columns carry text that
+// "Append Row to Master Sheet" sends with valueInputOption=RAW, so a borrower
+// name such as "=HYPERLINK(...)" is stored as text, never run as a formula.
+const row = buildSheetRow(jobId, tokens, memo);
 // "Append Row to Master Sheet" is now a raw Sheets API values.append call
 // (see that node) against whichever spreadsheet this job's organization owns,
 // resolved only at runtime — it can no longer rely on the native Sheets
@@ -749,9 +748,9 @@ const workflow = {
         'responseMode is onReceived — the pipeline takes well over 30s (real Anthropic/Groq ' +
         'calls), so this acks immediately rather than holding the HTTP connection open; the ' +
         'frontend is expected to poll the loan_jobs row for status, not wait on this response. ' +
-        'Attach a Header Auth credential (any shared-secret header) so the public ALB endpoint ' +
-        'cannot be used by strangers to trigger billed API calls — same protective spirit as ' +
-        'the frontend\'s single shared password (update-5 section 5), not yet configured.',
+        'Attach a Header Auth credential (the X-Webhook-Secret header the API sends, ' +
+        'N8N_WEBHOOK_SECRET) so nobody else can trigger billed API calls through this URL. ' +
+        '"Load Job" then claims the job atomically, so a replayed request does nothing.',
     },
     {
       parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: loadJob },
@@ -761,7 +760,9 @@ const workflow = {
       typeVersion: 2,
       position: [-240, 300],
       notes:
-        'Fetches the loan_jobs row for the incoming job_id and validates input_file_refs is non-empty. ' +
+        'Claims the loan_jobs row atomically (PATCH status=eq.uploaded -> extracting, return=representation); ' +
+        'if nothing was claimed (replayed webhook, job already running or finished) it returns no items and ' +
+        'the execution ends before any AI call. Validates input_file_refs is non-empty. ' +
         'Multi-tenancy: also requires the job to have an org_id and every input file to sit directly in ' +
         'this job\'s own <org_id>/inputs/<job_id>/ folder, and passes orgId on. This workflow reads Storage ' +
         'with service_role (no RLS), so it must not trust what a job points at; the database CHECK is the ' +
@@ -811,14 +812,6 @@ const workflow = {
         'caller from hitting the webhook directly).',
     },
     {
-      parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: markExtracting },
-      id: 'a1000000-0000-4000-8000-00000000001b',
-      name: 'Mark Extracting',
-      type: 'n8n-nodes-base.code',
-      typeVersion: 2,
-      position: [-20, 300],
-    },
-    {
       parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: downloadBorrowerDocuments },
       id: 'a1000000-0000-4000-8000-000000000002',
       name: 'Download Borrower Documents',
@@ -855,8 +848,8 @@ const workflow = {
         specifyBody: 'json',
         jsonBody: '={{ JSON.stringify($json.requestBody) }}',
         options: {
-          timeout: 600000,
-          response: { response: { neverError: true, responseFormat: 'json' } },
+          timeout: MODEL_CALL_TIMEOUT_MS,
+          response: { response: { responseFormat: 'json' } },
         },
       },
       id: 'a1000000-0000-4000-8000-000000000004',
@@ -864,11 +857,15 @@ const workflow = {
       type: 'n8n-nodes-base.httpRequest',
       typeVersion: 4.4,
       position: [640, 300],
+      ...MODEL_CALL_RETRY,
       credentials: { httpHeaderAuth: ANTHROPIC_CREDENTIAL },
       notes:
         'Credential: Header Auth named "Anthropic x-api-key" — Name = x-api-key, ' +
-        'Value = the API key. neverError is on so API errors reach the parser as JSON ' +
-        'rather than failing the run opaquely.',
+        'Value = the API key. Retries (SBA-M5): an HTTP error (429, 5xx/529 overloaded, a network ' +
+        'error or the timeout) fails the node and n8n retries it, ' + MODEL_CALL_RETRY.maxTries +
+        ' attempts in all, ' + MODEL_CALL_RETRY.waitBetweenTries / 1000 + ' s apart (fixed wait; n8n has ' +
+        'no exponential backoff). A non-transient 4xx is retried too (n8n cannot tell them apart) but ' +
+        'is not billed. After the last attempt the error goes to "Mark Job Failed".',
     },
     {
       parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: parseResponse },
@@ -928,8 +925,8 @@ const workflow = {
         specifyBody: 'json',
         jsonBody: '={{ JSON.stringify($json.narrativeRequestBody) }}',
         options: {
-          timeout: 600000,
-          response: { response: { neverError: true, responseFormat: 'json' } },
+          timeout: MODEL_CALL_TIMEOUT_MS,
+          response: { response: { responseFormat: 'json' } },
         },
       },
       id: 'a1000000-0000-4000-8000-000000000010',
@@ -937,6 +934,7 @@ const workflow = {
       type: 'n8n-nodes-base.httpRequest',
       typeVersion: 4.4,
       position: [1520, 520],
+      ...MODEL_CALL_RETRY,
       credentials: { httpHeaderAuth: GROQ_CREDENTIAL },
       notes:
         'Fixed this round: was wired to Anthropic (never actually matched the tested ' +
@@ -944,7 +942,7 @@ const workflow = {
         'Name = Authorization, Value = "Bearer <the Groq API key>" (Groq\'s chat completions ' +
         'endpoint is OpenAI-compatible and expects a Bearer token, not x-api-key). Endpoint + ' +
         'auth header confirmed against console.groq.com\'s own docs, same as run-local.mjs\'s ' +
-        'callGroq(). neverError is on for the same reason as the Anthropic call.',
+        'callGroq(). Retries as for "Anthropic Messages".',
     },
     {
       parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: mergeNarrativeCode },
@@ -1171,7 +1169,9 @@ const workflow = {
         sendQuery: true,
         queryParameters: {
           parameters: [
-            { name: 'valueInputOption', value: 'USER_ENTERED' },
+            // RAW (SBA-M2): values are stored exactly as sent. Borrower-derived text
+            // beginning with = + - @ is never parsed as a formula; numbers stay numbers.
+            { name: 'valueInputOption', value: 'RAW' },
             { name: 'insertDataOption', value: 'INSERT_ROWS' },
           ],
         },
@@ -1240,8 +1240,7 @@ const workflow = {
       Webhook: { main: ok('Load Job') },
       'Load Job': { main: guard('Load Org Config') },
       'Load Org Config': { main: guard('Check Daily Usage') },
-      'Check Daily Usage': { main: ok('Mark Extracting') },
-      'Mark Extracting': { main: guard('Download Borrower Documents') },
+      'Check Daily Usage': { main: ok('Download Borrower Documents') },
       'Download Borrower Documents': { main: guard('Build Anthropic Request') },
       'Build Anthropic Request': { main: guard('Anthropic Messages') },
       'Anthropic Messages': { main: guard('Parse & Validate') },
@@ -1274,7 +1273,6 @@ const workflow = {
 const ERROR_GUARDED_NODES = [
   'Load Job',
   'Load Org Config',
-  'Mark Extracting',
   'Download Borrower Documents',
   'Build Anthropic Request',
   'Anthropic Messages',
@@ -1309,15 +1307,57 @@ for (const [from, conn] of Object.entries(workflow.connections)) {
   }
 }
 
-const out = join(here, 'sba-extraction.workflow.json');
-writeFileSync(out, JSON.stringify(workflow, null, 2), 'utf8');
-console.log('wrote ' + out);
-console.log('  nodes:              ' + workflow.nodes.length);
-console.log('  error-guarded:      ' + ERROR_GUARDED_NODES.length + ' nodes -> "Mark Job Failed"');
-console.log('  extraction core:    ' + core.length + ' chars');
-console.log('  drafting core:      ' + draftingCore.length + ' chars');
-console.log('  system prompt:      ' + systemPrompt.length + ' chars');
-console.log('  dscr minimum:       ' + config.defaults.dscr_minimum_required);
-console.log('  max ltv:            ' + (config.defaults.max_ltv_allowed_pct ?? 'null (not configured — no LTV comparison)'));
-console.log('  google output targets: resolved per-organization at runtime (organizations.google_drive_folder_id / .master_sheet_id / .template_doc_id / .sheet_tab_name) — see "Load Org Config"');
-console.log('  daily job limit:    per-organization (organizations.daily_job_limit), default ' + DEFAULT_DAILY_JOB_LIMIT + ' — see "Check Daily Usage"');
+// --- validation (always runs; `--check` stops here) -------------------------
+// Every Code node must compile (the bodies are template strings, so a typo is
+// otherwise only found inside n8n), and the safety-relevant settings must be
+// present in the generated JSON rather than only in this file's comments.
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+const byName = (name) => workflow.nodes.find((n) => n.name === name);
+for (const node of workflow.nodes.filter((n) => n.type === 'n8n-nodes-base.code')) {
+  try {
+    // Constructing (not calling) the function parses the body with n8n's globals as parameters.
+    new AsyncFunction('$json', '$input', '$', '$env', node.parameters.jsCode);
+  } catch (e) {
+    throw new Error('Code node "' + node.name + '" does not compile: ' + e.message);
+  }
+}
+assert.equal(new Set(workflow.nodes.map((n) => n.name)).size, workflow.nodes.length, 'node names must be unique');
+for (const [from, conn] of Object.entries(workflow.connections)) {
+  assert.ok(byName(from), 'connection from unknown node ' + from);
+  for (const branch of conn.main || []) for (const c of branch || []) assert.ok(byName(c.node), 'connection to unknown node ' + c.node);
+}
+for (const name of ['Anthropic Messages', 'Groq Chat Completions (Narrative)']) {
+  const n = byName(name);
+  assert.ok(n.retryOnFail === true && n.maxTries >= 2 && n.maxTries <= 5 && n.waitBetweenTries > 0, name + ': bounded retries required');
+  assert.ok(!JSON.stringify(n.parameters.options).includes('neverError'), name + ': neverError would disable the retries');
+}
+const sheetQuery = byName('Append Row to Master Sheet').parameters.queryParameters.parameters;
+assert.equal(sheetQuery.find((q) => q.name === 'valueInputOption').value, 'RAW', 'Sheets append must use RAW');
+const loadJobCode = byName('Load Job').parameters.jsCode;
+assert.ok(loadJobCode.includes("status: 'eq.uploaded'") && loadJobCode.includes('return=representation') && loadJobCode.includes('return [];'),
+  'Load Job must claim the job atomically and stop when nothing was claimed');
+assert.ok(loadJobCode.indexOf('return=representation') < byName('Load Job').parameters.jsCode.indexOf('input_file_refs'), 'claim before anything else');
+
+const summary = [
+  '  nodes:              ' + workflow.nodes.length,
+  '  error-guarded:      ' + ERROR_GUARDED_NODES.length + ' nodes -> "Mark Job Failed"',
+  '  code nodes compile: ' + workflow.nodes.filter((n) => n.type === 'n8n-nodes-base.code').length,
+  '  extraction core:    ' + core.length + ' chars',
+  '  drafting core:      ' + draftingCore.length + ' chars',
+  '  system prompt:      ' + systemPrompt.length + ' chars',
+  '  dscr minimum:       ' + config.defaults.dscr_minimum_required,
+  '  max ltv:            ' + (config.defaults.max_ltv_allowed_pct ?? 'null (not configured — no LTV comparison)'),
+  '  model calls:        ' + MODEL_CALL_RETRY.maxTries + ' attempts, ' + MODEL_CALL_RETRY.waitBetweenTries + ' ms apart, ' + MODEL_CALL_TIMEOUT_MS + ' ms timeout each',
+  '  google output targets: resolved per-organization at runtime (see "Load Org Config")',
+  '  daily job limit:    per-organization (organizations.daily_job_limit), default ' + DEFAULT_DAILY_JOB_LIMIT,
+];
+
+if (process.argv.includes('--check')) {
+  console.log('workflow check passed (nothing written)');
+  console.log(summary.join('\n'));
+} else {
+  const out = join(here, 'sba-extraction.workflow.json');
+  writeFileSync(out, JSON.stringify(workflow, null, 2), 'utf8');
+  console.log('wrote ' + out);
+  console.log(summary.join('\n'));
+}
