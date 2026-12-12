@@ -653,10 +653,15 @@ await t('a credit decision is not a review outcome', async () => {
 
 await t('requesting changes needs a reason but no acknowledgements', async () => {
   const alice = browser(); await alice.signIn(DEMO.alice);
-  const { jobId } = await finishedJob(alice);
-  assert.equal((await alice.call('POST', `/api/jobs/${jobId}/review`, { body: { outcome: 'changes_requested', notes: 'no' } })).status, 400);
-  const ok = await alice.call('POST', `/api/jobs/${jobId}/review`, { body: { outcome: 'changes_requested', notes: 'Confirm months covered in the 2025 return.' } });
+  const { jobId, packet } = await finishedJob(alice);
+  const fp = packet.fingerprint;
+  assert.equal((await alice.call('POST', `/api/jobs/${jobId}/review`, { body: { outcome: 'changes_requested', notes: 'no', packet_fingerprint: fp } })).status, 400);
+  const noFp = await alice.call('POST', `/api/jobs/${jobId}/review`, { body: { outcome: 'changes_requested', notes: 'Confirm months covered in the 2025 return.' } });
+  assert.equal(noFp.status, 400, 'the packet fingerprint is required');
+  assert.match(noFp.body.error, /packet_fingerprint is required/);
+  const ok = await alice.call('POST', `/api/jobs/${jobId}/review`, { body: { outcome: 'changes_requested', notes: 'Confirm months covered in the 2025 return.', packet_fingerprint: fp } });
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.match((await mock('/__mock/state')).reviews[0].packet_fingerprint, /^[0-9a-f]{64}$/, 'a SHA-256 fingerprint is stored');
 });
 
 await t("another bank cannot review a job, or see that it exists", async () => {

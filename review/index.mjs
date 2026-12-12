@@ -12,6 +12,8 @@
  * itself happens outside this system, by people, under the lender's policy.
  */
 
+import { createHash } from 'node:crypto';
+
 import { buildEvidence, getPath, isNum, STATED_NOT_RECOMPUTABLE, thresholdObservations } from './evidence.mjs';
 import {
   screenComplianceClaims,
@@ -21,7 +23,8 @@ import {
 } from './screens.mjs';
 import { validateLoanData } from './validation.mjs';
 
-export const PACKET_VERSION = 1;
+// 2: SHA-256 fingerprint over the whole draft; stated-figure and pipeline-diagnostic flags.
+export const PACKET_VERSION = 2;
 export const REVIEW_OUTCOMES = Object.freeze(['draft_accepted', 'changes_requested', 'draft_rejected']);
 export const MAX_REVIEW_NOTES = 4000;
 const MIN_NOTES_FOR_CHANGES = 10;
@@ -261,15 +264,26 @@ function assessUncertainty(memo, evidence, flags) {
   };
 }
 
-/** 32-bit FNV-1a over a canonical string -- binds a review to the exact packet it was made against. */
-export function fingerprintOf(evidence, flags) {
-  const canonical = JSON.stringify([PACKET_VERSION, flags.map((f) => f.id), evidence.map((e) => [e.id, e.value])]);
-  let h = 0x811c9dc5;
-  for (let i = 0; i < canonical.length; i++) {
-    h ^= canonical.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
+/** JSON with object keys sorted at every depth, so equal data always serialises identically. */
+export function canonicalJson(value) {
+  if (Array.isArray(value)) return '[' + value.map((v) => canonicalJson(v === undefined ? null : v)).join(',') + ']';
+  if (value && typeof value === 'object') {
+    return '{' + Object.keys(value).filter((k) => value[k] !== undefined).sort()
+      .map((k) => JSON.stringify(k) + ':' + canonicalJson(value[k])).join(',') + '}';
   }
-  return h.toString(16).padStart(8, '0');
+  return JSON.stringify(value === undefined ? null : value);
+}
+
+/**
+ * SHA-256 (hex) over the canonical JSON of the whole stored draft (figures,
+ * narrative, names, pipeline diagnostics), the flag ids and the evidence
+ * ledger. Any change to the draft, or to what the review layer derives from
+ * it, gives a new fingerprint, so a stored review made against another
+ * version is reported as stale.
+ */
+export function fingerprintOf(memo, evidence, flags) {
+  const canonical = canonicalJson([PACKET_VERSION, memo, flags.map((f) => f.id), evidence]);
+  return createHash('sha256').update(canonical, 'utf8').digest('hex');
 }
 
 export function buildReviewPacket(memo, { config = null } = {}) {
@@ -310,7 +324,7 @@ export function buildReviewPacket(memo, { config = null } = {}) {
       can_accept_draft: blockers.length === 0,
       allowed_outcomes: REVIEW_OUTCOMES.slice(),
     },
-    fingerprint: fingerprintOf(evidence, flags),
+    fingerprint: fingerprintOf(memo, evidence, flags),
   };
 }
 
@@ -319,7 +333,7 @@ const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 
 /**
  * Validates a reviewer's submission against the packet they were shown.
- * submission: { outcome, acknowledged_flags: string[], notes: string, attestation: boolean, packet_fingerprint?: string }
+ * submission: { outcome, acknowledged_flags: string[], notes: string, attestation: boolean, packet_fingerprint: string }
  */
 export function validateReviewSubmission(packet, submission) {
   const errors = [];
@@ -342,7 +356,10 @@ export function validateReviewSubmission(packet, submission) {
   const notes = (typeof s.notes === 'string' ? s.notes : '').replace(CONTROL_CHARS, '').trim();
   if (notes.length > MAX_REVIEW_NOTES) errors.push(`notes must be at most ${MAX_REVIEW_NOTES} characters.`);
 
-  if (s.packet_fingerprint !== undefined && s.packet_fingerprint !== packet.fingerprint) {
+  // Required: a review is only meaningful against the exact draft the reviewer saw.
+  if (typeof s.packet_fingerprint !== 'string' || !s.packet_fingerprint) {
+    errors.push('packet_fingerprint is required. Reload the draft and review it again.');
+  } else if (s.packet_fingerprint !== packet.fingerprint) {
     errors.push('The draft changed since you opened it. Reload it and review again.');
   }
 

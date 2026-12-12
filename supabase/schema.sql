@@ -175,9 +175,18 @@ create table if not exists loan_job_reviews (
   notes text check (notes is null or char_length(notes) <= 4000),
   acknowledged_flags jsonb not null default '[]'::jsonb
     check (jsonb_typeof(acknowledged_flags) = 'array' and jsonb_array_length(acknowledged_flags) <= 500),
-  packet_fingerprint text not null check (packet_fingerprint ~ '^[0-9a-f]{8}$'),
+  -- 64 hex = SHA-256 of the canonical draft (current); 8 hex = the earlier
+  -- FNV-1a fingerprint, kept valid so reviews recorded before the change load.
+  packet_fingerprint text not null check (packet_fingerprint ~ '^([0-9a-f]{8}|[0-9a-f]{64})$'),
   created_at timestamptz not null default now()
 );
+
+-- Upgrade path for projects created with the 8-hex-only check. Re-runnable:
+-- drops and re-creates the same named constraint, which every existing row
+-- (8 hex) satisfies.
+alter table loan_job_reviews drop constraint if exists loan_job_reviews_packet_fingerprint_check;
+alter table loan_job_reviews add constraint loan_job_reviews_packet_fingerprint_check
+  check (packet_fingerprint ~ '^([0-9a-f]{8}|[0-9a-f]{64})$');
 
 create index if not exists loan_job_reviews_job_created_idx on loan_job_reviews (job_id, created_at desc);
 

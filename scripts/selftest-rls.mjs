@@ -350,10 +350,12 @@ async function suite(title, opts) {
   await t('review outcomes describe the draft, never a credit decision', async () => {
     assert.ok(isCheckError(await error(review(alice, { job: JOB_A1, org: ORG_A, outcome: 'loan_approved' }), 'credit decision')));
     assert.ok(isCheckError(await error(review(alice, { job: JOB_A1, org: ORG_A, fp: 'not-a-fingerprint' }), 'fingerprint')));
+    assert.ok(isCheckError(await error(review(alice, { job: JOB_A1, org: ORG_A, fp: '0a1b2c3d0a1b' }), '12-hex fingerprint')), 'only 8 (legacy) or 64 (SHA-256) hex digits');
   });
 
   await t('reviews are an append-only audit trail', async () => {
-    await review(alice2, { job: JOB_A1, org: ORG_A, outcome: 'draft_accepted' });
+    // A current SHA-256 fingerprint (64 hex) is accepted alongside the legacy 8-hex one above.
+    await review(alice2, { job: JOB_A1, org: ORG_A, outcome: 'draft_accepted', fp: 'f0'.repeat(32) });
     assert.equal(await alice.count(`select 1 from loan_job_reviews where job_id = '${JOB_A1}'`), 2, 'colleagues share the history');
     assert.ok(isPrivilegeError(await error(alice.run(`update loan_job_reviews set outcome = 'draft_rejected' where job_id = $1`, [JOB_A1]), 'update')));
     assert.ok(isPrivilegeError(await error(alice.run(`delete from loan_job_reviews where job_id = $1`, [JOB_A1]), 'delete')));

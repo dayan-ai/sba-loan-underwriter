@@ -71,6 +71,14 @@ check('no blockers on the clean synthetic case', packet.review_requirements.can_
 check('fingerprint is stable for the same memo', buildReviewPacket(clone(base), { config }).fingerprint === packet.fingerprint, '');
 const moved = clone(base); moved.loan_summary.loan_amount_requested = 1200000;
 check('fingerprint changes when a figure changes', buildReviewPacket(moved, { config }).fingerprint !== packet.fingerprint, '');
+// SBA-M3 regression (audit probe E13): the fingerprint binds the whole draft.
+check('fingerprint is a SHA-256 hex digest', /^[0-9a-f]{64}$/.test(packet.fingerprint), packet.fingerprint);
+const rewritten = clone(base); rewritten.narrative_support.strengths[0] = 'A different claim about the borrower.';
+check('fingerprint changes when the narrative is rewritten', buildReviewPacket(rewritten, { config }).fingerprint !== packet.fingerprint, '');
+const renamed = clone(base); renamed.loan_summary.borrower_legal_name = 'Another Borrower, LLC';
+check('fingerprint changes when the borrower name changes', buildReviewPacket(renamed, { config }).fingerprint !== packet.fingerprint, '');
+const reordered = Object.fromEntries(Object.entries(clone(base)).reverse());
+check('fingerprint ignores object key order (canonical JSON)', buildReviewPacket(reordered, { config }).fingerprint === packet.fingerprint, '');
 let threw = '';
 try { buildReviewPacket(null); } catch (e) { threw = e.message; }
 check('a missing memo is rejected with a clear error', threw.includes('expected the draft memo object'), threw);
@@ -206,7 +214,8 @@ check('acknowledgements are stored sorted and de-duplicated', ok.record && JSON.
 check('control characters are stripped from notes', ok.record && ok.record.notes === 'Checked against PFS.', JSON.stringify(ok.record && ok.record.notes));
 check('unknown flag ids are refused', !submit({ outcome: 'changes_requested', acknowledged_flags: ['made-up'], notes: 'Please fix the DSCR inputs.' }).ok, '');
 check('requesting changes needs an explanation', !submit({ outcome: 'changes_requested', notes: 'no' }).ok, '');
-check('requesting changes with an explanation needs no acknowledgements', submit({ outcome: 'changes_requested', notes: 'Months covered must be confirmed.' }).ok, '');
+check('requesting changes with an explanation needs no acknowledgements', submit({ outcome: 'changes_requested', notes: 'Months covered must be confirmed.', packet_fingerprint: packet.fingerprint }).ok, '');
+check('a submission without the packet fingerprint is refused (SBA-M3)', submit({ outcome: 'changes_requested', notes: 'Months covered must be confirmed.' }).errors.some((e) => e.includes('packet_fingerprint is required')), '');
 check('rejecting the draft needs an explanation', !submit({ outcome: 'draft_rejected' }).ok, '');
 check('overlong notes are refused', !submit({ outcome: 'draft_rejected', notes: 'x'.repeat(MAX_REVIEW_NOTES + 1) }).ok, '');
 check('a stale fingerprint is refused', submit({ outcome: 'changes_requested', notes: 'Months covered must be confirmed.', packet_fingerprint: 'deadbeef' }).errors.some((e) => e.includes('changed since you opened it')), '');

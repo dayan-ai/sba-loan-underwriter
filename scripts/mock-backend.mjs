@@ -490,7 +490,7 @@ export function createMock() {
       if (method === 'POST') {
         const row = JSON.parse(body.toString());
         if (Object.keys(row).some((k) => !REVIEW_COLUMNS.includes(k))) return send(403, { code: '42501', message: 'permission denied for table loan_job_reviews' });
-        if (!REVIEW_OUTCOMES.includes(row.outcome) || !/^[0-9a-f]{8}$/.test(row.packet_fingerprint || '') || !Array.isArray(row.acknowledged_flags ?? [])) {
+        if (!REVIEW_OUTCOMES.includes(row.outcome) || !/^([0-9a-f]{8}|[0-9a-f]{64})$/.test(row.packet_fingerprint || '') || !Array.isArray(row.acknowledged_flags ?? [])) {
           return send(400, { code: '23514', message: 'new row for relation "loan_job_reviews" violates check constraint' });
         }
         const job = jobs.get(row.job_id);

@@ -1,5 +1,5 @@
 {
-  "packet_version": 1,
+  "packet_version": 2,
   "status": "draft_pending_human_review",
   "automated_credit_decision": null,
   "notice": "AI-assisted DRAFT for review by a qualified human underwriter. This system does not approve, deny, or recommend credit decisions, and it makes no claim that a file meets SBA program or regulatory requirements.",
@@ -728,5 +728,5 @@
       "draft_rejected"
     ]
   },
-  "fingerprint": "e93659aa"
+  "fingerprint": "8a1fc3f04fc00f381c9ed6bc9b52acfdd33649b3050ecd81f0caf2688580a747"
 }

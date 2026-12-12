@@ -9,7 +9,7 @@
 - **Status:** `draft_pending_human_review` · automated credit decision: `null`
 - **Review priority (uncertainty):** HIGH (score 5) — extraction confidence reported as medium; 8 field(s) marked uncertain by the extraction step; narrative contains figures not found in the data
 - **Items requiring acknowledgement:** 11 · **Blockers:** 0 · can accept draft: yes, after acknowledgements
-- **Packet fingerprint:** `e93659aa`
+- **Packet fingerprint:** `8a1fc3f04fc00f381c9ed6bc9b52acfdd33649b3050ecd81f0caf2688580a747`
 
 _Review-priority heuristic combining the signals listed; it is not a statistical estimate of error._
 
