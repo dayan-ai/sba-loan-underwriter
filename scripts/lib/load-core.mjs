@@ -19,7 +19,8 @@ export const workingDir = join(here, '..', '..');
  * keeping a second copy of the prompt in code.
  */
 export function loadSystemPrompt() {
-  const md = readFileSync(join(workingDir, 'underwriter-system-prompt.md'), 'utf8');
+  // Normalise line endings: a Windows checkout with core.autocrlf=true has CRLF here.
+  const md = readFileSync(join(workingDir, 'underwriter-system-prompt.md'), 'utf8').replace(/\r\n/g, '\n');
   const match = md.match(/```[a-zA-Z]*\n([\s\S]*?)```/);
   if (!match) {
     throw new Error(

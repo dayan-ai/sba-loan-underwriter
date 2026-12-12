@@ -1,0 +1,11 @@
+# Check text out with LF on every platform. The test suite compares generated text byte-for-byte
+# (examples/, eval/RESULTS.md) and parses markdown, so a CRLF checkout (Windows core.autocrlf=true)
+# must not change what the code reads.
+* text=auto eol=lf
+
+*.pdf binary
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.ico binary
+*.woff2 binary
