@@ -364,7 +364,7 @@ async function suite(title, opts) {
   await t('the documents bucket itself accepts only PDFs up to the per-file cap', async () => {
     const [b] = await svc.rows("select allowed_mime_types, file_size_limit from storage.buckets where id = 'loan-documents'");
     assert.deepEqual(b.allowed_mime_types, ['application/pdf']);
-    assert.equal(Number(b.file_size_limit), 25 * 1024 * 1024);
+    assert.equal(Number(b.file_size_limit), 22 * 1024 * 1024);
   });
 
   await t("another bank, or anon, cannot see a bank's reviews", async () => {

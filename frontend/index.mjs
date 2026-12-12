@@ -51,7 +51,11 @@
  * Configuration (environment): SUPABASE_URL, SUPABASE_ANON_KEY (the publishable
  * / anon key, public by design), N8N_WEBHOOK_URL, N8N_WEBHOOK_SECRET,
  * UPLOAD_TICKET_SECRET (HMAC key for upload tickets; 32+ random bytes);
- * optional SUPABASE_PUBLIC_URL and ALLOWED_ORIGIN (see below).
+ * optional SUPABASE_PUBLIC_URL and ALLOWED_ORIGIN (see below), JOB_STALL_MINUTES
+ * (default 45) and LOG_LEVEL (info | error | silent; default info).
+ *
+ * Errors: clients get a generic message plus a `request_id`; the details
+ * (upstream status and body) go only to the server log under that id.
  */
 
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
@@ -90,6 +94,44 @@ const STORAGE_BUCKET = 'loan-documents';
 const DAILY_LIMIT_ERROR_CODE = 'daily_limit_reached';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// A job still at extracting/drafting this long after its last update is
+// reported as `stalled` (SBA-M5). The default sits above the workflow's worst
+// case for one model call (3 attempts x 10 min, n8n/build-workflow.mjs), so a
+// live retry is never reported as stalled. Reporting only: no data changes.
+const DEFAULT_JOB_STALL_MINUTES = 45;
+const JOB_STALL_MINUTES = (() => {
+  const n = Number(process.env.JOB_STALL_MINUTES);
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_JOB_STALL_MINUTES;
+})();
+
+// --- structured logs (SBA-M8) -----------------------------------------------------
+// One JSON object per line. Never request or response bodies, notes, file names,
+// tokens or cookies; user and organization ids only as keyed pseudonyms.
+const LOG_LEVELS = { silent: 0, error: 1, info: 2 };
+const LOG_LEVEL = LOG_LEVELS[process.env.LOG_LEVEL || 'info'] ?? LOG_LEVELS.info;
+
+/** @param {'info' | 'error'} level @param {Record<string, unknown>} fields */
+export function logEvent(level, fields) {
+  if (LOG_LEVELS[level] > LOG_LEVEL) return;
+  const line = JSON.stringify({ ts: new Date().toISOString(), level, ...fields }) + '\n';
+  (level === 'error' ? process.stderr : process.stdout).write(line);
+}
+
+/** Stable, non-reversible id for logs: HMAC-SHA256 under its own label, first 16 hex. */
+export function pseudonym(id) {
+  if (!id || !UPLOAD_TICKET_SECRET) return null;
+  return createHmac('sha256', UPLOAD_TICKET_SECRET).update('log-id:' + id).digest('hex').slice(0, 16);
+}
+
+const requestIdOf = (event) => event?.requestContext?.requestId || 'none';
+
+// A failure whose details must not reach the client: log them, return a generic message.
+function failure(event, statusCode, publicMessage, where, detail, extra) {
+  const requestId = requestIdOf(event);
+  logEvent('error', { event: 'upstream_error', request_id: requestId, where, status: statusCode, detail: String(detail).slice(0, 500) });
+  return json(statusCode, { error: publicMessage + ' (reference ' + requestId + ')', request_id: requestId }, extra);
+}
 
 // Authenticated API responses must never be stored by a browser or a proxy.
 const NO_STORE = { 'cache-control': 'no-store' };
@@ -247,7 +289,7 @@ async function withAuth(event, fn) {
   }
   if (!ctx || ctx.expired || !ctx.token) return json(401, { error: 'Not logged in.' }, ctx && ctx.expired ? { cookies: clearCookies() } : undefined);
   try {
-    const res = await fn(ctx);
+    const res = { ...(await fn(ctx)), logContext: { user: pseudonym(ctx.claims && ctx.claims.sub) } };
     return ctx.cookies.length ? { ...res, cookies: [...(res.cookies || []), ...ctx.cookies] } : res;
   } catch (err) {
     if (err instanceof AuthError) return json(401, { error: 'Not logged in.' }, { cookies: clearCookies() });
@@ -335,8 +377,11 @@ async function handleMe(event, ctx) {
 // schema. Anthropic also limits PDF pages per request (100 unless the model runs
 // with a >=1M-token context) -- that cannot be checked from here.
 const MAX_FILES = 40;
-const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 22 * 1024 * 1024;
+// One file can never exceed what one job may carry (SBA-L6). The Storage
+// bucket's file_size_limit (supabase/schema.sql) is the same 22 MiB.
+const MAX_FILE_BYTES = MAX_TOTAL_BYTES;
+const PDF_MAGIC = '%PDF-';
 // Supabase signed upload URLs are valid for 2 hours; the ticket expires with them.
 const UPLOAD_TTL_MS = 2 * 60 * 60 * 1000;
 
@@ -406,7 +451,7 @@ async function signUpload(ctx, path) {
   });
   if (!res.ok) {
     const text = await res.text();
-    throw new Error('Could not prepare the upload (' + res.status + '): ' + text.slice(0, 160));
+    throw new Error('Storage sign ' + res.status + ': ' + text.slice(0, 300));
   }
   const data = await res.json();
   if (!data || typeof data.url !== 'string') throw new Error('Could not prepare the upload: unexpected response from Storage.');
@@ -420,10 +465,28 @@ async function listUploads(ctx, orgId, jobId) {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ prefix: inputsFolder(orgId, jobId), limit: MAX_FILES + 10, offset: 0 }),
   });
-  if (!res.ok) throw new Error('Could not verify the uploaded files.');
+  if (!res.ok) throw new Error('Storage list ' + res.status + ': ' + (await res.text()).slice(0, 300));
   const rows = await res.json();
   // Folder entries come back with a null id/metadata; only files count.
   return new Map((Array.isArray(rows) ? rows : []).filter((o) => o && o.id).map((o) => [o.name, o.metadata && o.metadata.size]));
+}
+
+// The first `n` bytes of an uploaded object, as latin1 text. Reads one chunk of
+// the download and cancels the rest (the Range header lets Storage send less).
+async function readHead(ctx, path, n) {
+  const res = await sb(ctx, '/storage/v1/object/' + STORAGE_BUCKET + '/' + encodePath(path), { headers: { range: 'bytes=0-' + (n - 1) } });
+  if (!res.ok || !res.body) throw new Error('Storage read ' + res.status);
+  const reader = res.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (total < n) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    total += value.length;
+  }
+  await reader.cancel().catch(() => {});
+  return Buffer.concat(chunks).subarray(0, n).toString('latin1');
 }
 
 // Step 1: validate the manifest and hand out signed upload URLs. Creates no row.
@@ -485,7 +548,7 @@ async function handleCreateUploads(event, ctx) {
     urls = await Promise.all(manifest.map((m) => signUpload(ctx, inputsFolder(orgId, jobId) + '/' + m.name)));
   } catch (err) {
     if (err instanceof AuthError) throw err;
-    return json(502, { error: err.message });
+    return failure(event, 502, 'Could not prepare the upload. Please try again.', 'sign_upload', err && err.message);
   }
 
   return json(200, {
@@ -522,12 +585,26 @@ async function handleCreateJob(event, ctx) {
     present = await listUploads(ctx, orgId, jobId);
   } catch (err) {
     if (err instanceof AuthError) throw err;
-    return json(502, { error: err.message });
+    return failure(event, 502, 'Could not verify the uploaded files. Please try again.', 'list_uploads', err && err.message);
   }
   for (const f of files) {
     if (!present.has(f.name)) return json(400, { error: f.name + ' did not finish uploading. Please try again.' });
     const size = present.get(f.name);
-    if (typeof size === 'number' && size !== f.size) return json(400, { error: f.name + ' was not uploaded completely. Please try again.' });
+    // Fail closed: a size Storage does not report cannot be verified (SBA-L6).
+    if (typeof size !== 'number') return json(400, { error: f.name + ' could not be verified. Please upload the files again.' });
+    if (size !== f.size) return json(400, { error: f.name + ' was not uploaded completely. Please try again.' });
+  }
+  // Content, not just the name (SBA-L6): every file must start with %PDF-.
+  // The n8n workflow checks again before any model call.
+  for (const f of files) {
+    let head;
+    try {
+      head = await readHead(ctx, inputsFolder(orgId, jobId) + '/' + f.name, PDF_MAGIC.length);
+    } catch (err) {
+      if (err instanceof AuthError) throw err;
+      return failure(event, 502, 'Could not verify the uploaded files. Please try again.', 'read_upload_head', err && err.message);
+    }
+    if (head !== PDF_MAGIC) return json(400, { error: f.name + ' is not a PDF file. Only PDF documents are accepted.' });
   }
 
   const inputFileRefs = files.map((f) => inputsFolder(orgId, jobId) + '/' + f.name);
@@ -542,8 +619,7 @@ async function handleCreateJob(event, ctx) {
   // billed run of the same documents.
   if (insertRes.status === 409) return json(200, { job_id: jobId });
   if (!insertRes.ok) {
-    const text = await insertRes.text();
-    return json(502, { error: 'Could not create job: ' + text.slice(0, 300) });
+    return failure(event, 502, 'Could not create the job. Please try again.', 'insert_job', insertRes.status + ' ' + (await insertRes.text()));
   }
 
   // From here the row exists at 'uploaded'. If processing cannot be started it
@@ -561,7 +637,9 @@ async function handleCreateJob(event, ctx) {
     startError = err && err.message ? err.message : String(err);
   }
   if (startError) {
-    const message = 'Could not start processing: ' + startError;
+    logEvent('error', { event: 'upstream_error', request_id: requestIdOf(event), where: 'start_pipeline', job_id: jobId, detail: String(startError).slice(0, 500) });
+    // Stored on the row and shown to users: generic, with the reference for the operator.
+    const message = 'Could not start processing. Please try again. (reference ' + requestIdOf(event) + ')';
     // Best effort. RLS lets the creator fail their own job only while it is
     // still 'uploaded', so a job that n8n did pick up (e.g. our request timed
     // out but its side went through) is never clobbered.
@@ -570,10 +648,16 @@ async function handleCreateJob(event, ctx) {
       headers: { 'content-type': 'application/json', prefer: 'return=minimal' },
       body: JSON.stringify({ status: 'error', error_message: message }),
     }).catch((e) => { if (e instanceof AuthError) throw e; });
-    return json(502, { error: message });
+    return json(502, { error: message, request_id: requestIdOf(event) });
   }
 
   return json(200, { job_id: jobId });
+}
+
+function isStalled(row) {
+  if (row.status !== 'extracting' && row.status !== 'drafting') return false;
+  const last = Date.parse(row.updated_at || row.created_at || '');
+  return Number.isFinite(last) && Date.now() - last > JOB_STALL_MINUTES * 60 * 1000;
 }
 
 async function handleGetJob(event, ctx, jobId) {
@@ -616,7 +700,8 @@ async function handleGetJob(event, ctx, jobId) {
     try {
       reviewPacket = buildReviewPacket(memo, { config: UNDERWRITING_CONFIG });
     } catch (err) {
-      reviewError = 'The draft could not be prepared for review: ' + (err && err.message ? err.message : String(err));
+      logEvent('error', { event: 'review_packet_error', request_id: requestIdOf(event), job_id: row.id, detail: String(err && err.message).slice(0, 500) });
+      reviewError = 'The draft could not be prepared for review. (reference ' + requestIdOf(event) + ')';
     }
     const latest = await latestReview(ctx, row.id);
     review = reviewStateFor(reviewPacket, latest, ctx.claims.sub);
@@ -642,6 +727,10 @@ async function handleGetJob(event, ctx, jobId) {
     // error_message's own wording, for the small set of errors it reacts to
     // differently -- that wording is free to change without breaking it.
     error_code: row.error_code ?? null,
+    // Still at extracting/drafting JOB_STALL_MINUTES after its last update:
+    // the worker probably stopped. Reporting only; the row is not changed.
+    stalled: isStalled(row),
+    stalled_after_minutes: JOB_STALL_MINUTES,
     output_sheet_url: row.output_sheet_url,
     output_doc_url: row.output_doc_url ?? null,
     output_doc_pdf_url: row.output_doc_pdf_url ?? null,
@@ -679,7 +768,7 @@ async function handleSubmitReview(event, ctx, jobId) {
   try {
     packet = buildReviewPacket(row.draft_memo_json, { config: UNDERWRITING_CONFIG });
   } catch (err) {
-    return json(422, { error: 'The draft could not be prepared for review: ' + (err && err.message ? err.message : String(err)) });
+    return failure(event, 422, 'The draft could not be prepared for review.', 'review_packet', err && err.message);
   }
   const result = validateReviewSubmission(packet, body);
   if (!result.ok) return json(400, { error: result.errors[0], errors: result.errors });
@@ -692,10 +781,14 @@ async function handleSubmitReview(event, ctx, jobId) {
     body: JSON.stringify({ job_id: row.id, org_id: row.org_id, ...result.record }),
   });
   if (!ins.ok) {
-    const text = await ins.text();
-    return json(ins.status === 403 ? 403 : 502, { error: 'Could not record the review (' + ins.status + '): ' + text.slice(0, 200) });
+    return failure(event, ins.status === 403 ? 403 : 502, 'Could not record the review.', 'insert_review', ins.status + ' ' + (await ins.text()));
   }
   const saved = (await ins.json())[0];
+  // Audit trail in the server log as well as the table: who (pseudonymous), which job, which outcome.
+  logEvent('info', {
+    event: 'review_submitted', request_id: requestIdOf(event), job_id: row.id, outcome: result.record.outcome,
+    reviewer: pseudonym(ctx.claims.sub), org: pseudonym(row.org_id), acknowledged: result.record.acknowledged_flags.length,
+  });
   return json(200, { review: reviewStateFor(packet, saved, ctx.claims.sub) });
 }
 
@@ -750,6 +843,6 @@ export async function handler(event) {
 
     return json(404, { error: 'Not found.' });
   } catch (err) {
-    return json(500, { error: 'Server error: ' + (err && err.message ? err.message : String(err)) });
+    return failure(event, 500, 'Server error.', 'handler', err && err.stack ? err.stack : err);
   }
 }

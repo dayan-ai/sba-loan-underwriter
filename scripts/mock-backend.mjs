@@ -136,7 +136,7 @@ export function createMock() {
   const refreshTokens = new Map(); // refresh token -> { userId, sessionId, used }
   const revokedSessions = new Set();
   const defaultCfg = () => ({
-    putFailOnce: [], putFailAlways: [], failSign: false, failList: false, webhook: 'ok', putDelayMs: 0, pipelineScale: 1,
+    putFailOnce: [], putFailAlways: [], failSign: false, failList: false, omitListSize: false, webhook: 'ok', putDelayMs: 0, pipelineScale: 1,
     tokenTtlSec: 3600, authDown: false, authRateLimit: false,
     // Off by default, so the frontend tests keep proving that nothing the Lambda sends is accepted with the service key.
     // The operator-tool dry runs (provision-tenant, probe-tenant-isolation) switch it on.
@@ -405,7 +405,7 @@ export function createMock() {
         } else {
           out.push({
             name: rel, id: crypto.randomUUID(), updated_at: now(), created_at: now(), last_accessed_at: now(),
-            metadata: { eTag: '"mock"', size: o.size, mimetype: o.mimetype, cacheControl: 'max-age=3600', contentLength: o.size, httpStatusCode: 200 },
+            metadata: cfg.omitListSize ? null : { eTag: '"mock"', size: o.size, mimetype: o.mimetype, cacheControl: 'max-age=3600', contentLength: o.size, httpStatusCode: 200 },
           });
         }
       }

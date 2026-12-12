@@ -36,9 +36,24 @@ export function need(name) {
   return v;
 }
 
-/** Required secret: environment variable or <repo>/.env only. Never echoed in errors. */
-export function secret(name) {
+// Values copied from an example file instead of being set (SBA-L9).
+const PLACEHOLDER = /^(?:replace[_-]?me|change[_-]?me|changeit|todo|xxx+|secret|password|<[^>]*>|your[_-].*)$/i;
+
+/**
+ * Required secret: environment variable or <repo>/.env only. Never echoed in
+ * errors. Placeholder values such as REPLACE_ME are refused, and so is a value
+ * shorter than `minLength` (use 32+ for HMAC keys).
+ * @param {string} name
+ * @param {{ minLength?: number }} [options]
+ */
+export function secret(name, { minLength = 1 } = {}) {
   const v = optional(name);
-  if (v) return v;
-  throw new Error(`Missing secret ${name}. Set it in the environment or in .env (see .env.example).`);
+  if (!v) throw new Error(`Missing secret ${name}. Set it in the environment or in .env (see .env.example).`);
+  if (PLACEHOLDER.test(v) || /REPLACE_ME/i.test(v)) {
+    throw new Error(`Secret ${name} still holds a placeholder value. Set a real value (see .env.example).`);
+  }
+  if (v.length < minLength) {
+    throw new Error(`Secret ${name} is too short (${v.length} characters; at least ${minLength} required). Generate one with: openssl rand -hex 32`);
+  }
+  return v;
 }

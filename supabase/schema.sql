@@ -380,14 +380,15 @@ on conflict (id) do nothing;
 -- A public bucket serves its files without any policy at all. Keep it private
 -- even if someone flipped it.
 update storage.buckets set public = false where id = 'loan-documents' and public;
--- Defense in depth: Storage itself accepts only PDFs, up to the API's per-file
--- cap (frontend/index.mjs MAX_FILE_BYTES, 25 MiB). The API checks names and
--- sizes before issuing upload URLs; the pipeline checks the %PDF header before
+-- Defense in depth: Storage itself accepts only the PDF content type, up to the
+-- API's per-file cap (frontend/index.mjs MAX_FILE_BYTES = the 22 MiB per-job
+-- cap). The API checks names and sizes before issuing upload URLs and the
+-- %PDF- header before creating a job; the pipeline checks it again before
 -- any model call.
 update storage.buckets
-set allowed_mime_types = array['application/pdf'], file_size_limit = 26214400
+set allowed_mime_types = array['application/pdf'], file_size_limit = 23068672
 where id = 'loan-documents'
-  and (allowed_mime_types is distinct from array['application/pdf'] or file_size_limit is distinct from 26214400);
+  and (allowed_mime_types is distinct from array['application/pdf'] or file_size_limit is distinct from 23068672);
 
 -- Read: anything in your own organization's folder (inputs and outputs).
 drop policy if exists loan_documents_select_own_org on storage.objects;
