@@ -7,7 +7,12 @@
     "Rule: a threshold is either supplied by the lender's own credit policy and recorded",
     "here, or it is null. Never populate one from general knowledge of SBA rules; the SOP",
     "gets revised and a stale number silently produces a wrong pass/fail on a real loan file.",
-    "The values below are ILLUSTRATIVE DEFAULTS for the open-source demo, not any lender's policy."
+    "The values below are ILLUSTRATIVE DEFAULTS for the open-source demo, not any lender's policy.",
+    "",
+    "Single source: a threshold's value lives only in defaults / by_loan_type; provenance records only its",
+    "status (lender_policy | illustrative_default | unset_by_design) and source. Values are validated when the",
+    "pipeline loads this file: dscr_minimum_required must be a number in (0, 10], max_ltv_allowed_pct a number",
+    "in (0, 100], or null; anything else stops the pipeline before any model call."
   ],
   "defaults": {
     "dscr_minimum_required": 1.2,
@@ -21,12 +26,10 @@
   },
   "provenance": {
     "dscr_minimum_required": {
-      "value": 1.2,
       "status": "illustrative_default",
       "source": "Illustrative default (a commonly used industry benchmark). Not a statement of any lender's credit policy — replace with your institution's minimum."
     },
     "max_ltv_allowed_pct": {
-      "value": null,
       "status": "unset_by_design",
       "source": "No value applied: a maximum LTV is lender/program policy.",
       "why_not_applied": [

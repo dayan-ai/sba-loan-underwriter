@@ -196,8 +196,51 @@ const EXTRACTION_INSTRUCTION = [
  * The model is told what they are so it can reference them in narrative text,
  * but it is never the source of truth for them.
  */
+/*
+ * Config validation (SBA-L12). Each threshold has one value (defaults or
+ * by_loan_type); provenance carries only status and source. A wrongly typed
+ * or out-of-range value stops the pipeline here, before any model call,
+ * instead of producing a silently wrong comparison.
+ */
+const THRESHOLD_RANGES = { dscr_minimum_required: [0, 10], max_ltv_allowed_pct: [0, 100] };
+const THRESHOLD_STATUSES = ['lender_policy', 'illustrative_default', 'unset_by_design'];
+
+function validateUnderwritingConfig(cfg) {
+  const problems = [];
+  const checkBlock = function (block, where) {
+    if (block === undefined) return;
+    if (!block || typeof block !== 'object' || Array.isArray(block)) {
+      problems.push(where + ' must be an object');
+      return;
+    }
+    Object.keys(block).forEach(function (key) {
+      const range = THRESHOLD_RANGES[key];
+      const v = block[key];
+      if (!range) {
+        problems.push(where + '.' + key + ' is not a known threshold (' + Object.keys(THRESHOLD_RANGES).join(', ') + ')');
+      } else if (v !== null && !(typeof v === 'number' && isFinite(v) && v > range[0] && v <= range[1])) {
+        problems.push(where + '.' + key + ' must be a number in (' + range[0] + ', ' + range[1] + '] or null, got ' + JSON.stringify(v));
+      }
+    });
+  };
+  checkBlock(cfg.defaults, 'defaults');
+  Object.keys(cfg.by_loan_type || {}).forEach(function (type) { checkBlock(cfg.by_loan_type[type], 'by_loan_type.' + type); });
+  Object.keys(cfg.provenance || {}).forEach(function (key) {
+    const prov = cfg.provenance[key] || {};
+    if (!THRESHOLD_RANGES[key]) problems.push('provenance.' + key + ' is not a known threshold');
+    if ('value' in prov) problems.push('provenance.' + key + '.value duplicates the threshold; keep the value only in defaults / by_loan_type');
+    if (prov.status !== undefined && THRESHOLD_STATUSES.indexOf(prov.status) === -1) {
+      problems.push('provenance.' + key + '.status must be one of ' + THRESHOLD_STATUSES.join(', '));
+    }
+  });
+  if (problems.length) {
+    throw new Error('config/underwriting-config.json is invalid: ' + problems.join('; ') + '.');
+  }
+}
+
 function resolveThresholds(loanType) {
   const cfg = UNDERWRITING_CONFIG || {};
+  validateUnderwritingConfig(cfg);
   const defaults = cfg.defaults || {};
   const perType = (cfg.by_loan_type || {})[loanType] || {};
 

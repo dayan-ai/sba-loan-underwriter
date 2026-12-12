@@ -1,6 +1,7 @@
 # Verified false positives from gitleaks' generic-api-key rule (reviewed 2026-12-12).
 # examples/cypress-ridge.draft-memo.json: memo-template merge-tag names (e.g. GUARANTOR_1_LIQUIDITY)
-#   stored under a JSON key named "token", each paired with a synthetic dollar value.
+#   stored under a JSON key named "token". The six for guarantors 1-2 are paired with synthetic dollar
+#   values; the six for guarantor slots 3-4 (unused in this case) have empty values.
 # scripts/selftest-uploads.mjs:205: a deliberately forged session cookie (public HS256 header + a
 #   generated payload + the literal "forged-signature") used to test that forged tokens are rejected.
 80044fd3f590b9ad7d88eec9a6bb8ad23cdf4e64:scripts/selftest-uploads.mjs:generic-api-key:205

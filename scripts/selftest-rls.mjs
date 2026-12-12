@@ -4,7 +4,7 @@
  * privileges, CHECK constraints and restrictive policies are the genuine
  * article. No network, no Supabase project, no credentials.
  *
- *     npm install --no-save @electric-sql/pglite      (once; not a project dependency)
+ *     npm ci      (installs @electric-sql/pglite, a root devDependency)
  *     node scripts/selftest-rls.mjs
  *
  * Supabase-specific pieces are STUBBED (roles anon / authenticated /

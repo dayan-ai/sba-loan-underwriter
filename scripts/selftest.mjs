@@ -97,6 +97,18 @@ const with20 = loadCore({ config: { ...config, defaults: { ...config.defaults, m
 let guardMsg = '';
 try { with20.resolveThresholds('sba_7a_real_estate'); } catch (e) { guardMsg = e.message; }
 check('20% max LTV is refused', guardMsg.includes('Refusing to run'), guardMsg || '(no throw)');
+// SBA-L12: one value per threshold, validated before any model call.
+for (const [label, bad] of [
+  ['a DSCR minimum given as a string', { ...config, defaults: { ...config.defaults, dscr_minimum_required: '1.2' } }],
+  ['a negative DSCR minimum', { ...config, defaults: { ...config.defaults, dscr_minimum_required: -1 } }],
+  ['a max LTV over 100', { ...config, by_loan_type: { ...config.by_loan_type, sba_504: { max_ltv_allowed_pct: 140 } } }],
+  ['a duplicated value in provenance', { ...config, provenance: { ...config.provenance, dscr_minimum_required: { ...config.provenance.dscr_minimum_required, value: 1.25 } } }],
+  ['an unknown threshold key', { ...config, defaults: { ...config.defaults, dscr_min: 1.2 } }],
+]) {
+  let msg = '';
+  try { loadCore({ config: bad }).resolveThresholds('sba_7a_other'); } catch (e) { msg = e.message; }
+  check('config refused: ' + label, msg.includes('underwriting-config.json is invalid'), msg || '(no throw)');
+}
 
 // --- node 5: parse, coerce, validate ---------------------------------------
 console.log('\nnode 5 — parse, coerce, validate');
