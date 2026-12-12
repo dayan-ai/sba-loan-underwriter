@@ -12,7 +12,7 @@
  * itself happens outside this system, by people, under the lender's policy.
  */
 
-import { buildEvidence, thresholdObservations } from './evidence.mjs';
+import { buildEvidence, getPath, isNum, STATED_NOT_RECOMPUTABLE, thresholdObservations } from './evidence.mjs';
 import {
   screenComplianceClaims,
   screenDecisionLanguage,
@@ -68,11 +68,42 @@ function fieldReviewFlags(meta) {
   return out;
 }
 
+const usd = (v) => (v < 0 ? '-$' : '$') + Math.abs(Math.round(v)).toLocaleString('en-US');
+
 function integrityFlags(evidence) {
-  return evidence
-    .filter((e) => e.integrity === 'mismatch')
-    .map((e) => flag('integrity:' + e.id, 'blocker', 'integrity',
-      `Stored ${e.label} (${e.value}) differs from an independent recomputation (${e.recomputed_value}). The draft is stale or was altered; regenerate it.`));
+  const out = [];
+  for (const e of evidence) {
+    if (e.integrity === 'mismatch') {
+      out.push(flag('integrity:' + e.id, 'blocker', 'integrity',
+        `Stored ${e.label} (${e.value}) differs from an independent recomputation (${e.recomputed_value}). The draft is stale or was altered; regenerate it.`));
+    } else if (e.integrity === STATED_NOT_RECOMPUTABLE) {
+      const dependents = evidence.filter((d) => (d.unverified_inputs || []).includes(e.id)).map((d) => d.label);
+      const shown = e.unit === 'usd' ? usd(e.value) : String(e.value);
+      out.push(flag('integrity:' + e.id, 'warning', 'integrity',
+        `${e.label} (${shown}) was stated by the extraction model and could not be recomputed by code ` +
+          `(${e.id === 'financial_analysis.annual_debt_service' ? 'no monthly debt payment figure was extracted' : 'its inputs are missing'}). ` +
+          'Confirm it against the source documents (e.g. the debt schedule)' +
+          (dependents.length ? `; ${dependents.join(' and ')} use it and are shown without a threshold comparison.` : '.')));
+    }
+  }
+  return out;
+}
+
+/*
+ * Cash-flow normalisation (SBA-M4). other_income_expenses is added to EBITDA
+ * as extracted: positive adds to cash available for debt service, negative
+ * reduces it. Whether an item is recurring, and whether it is already inside
+ * net income, is a judgement the documents rarely state, so any non-zero
+ * value needs a reviewer to confirm it.
+ */
+function cashFlowNormalizationFlags(memo) {
+  const v = getPath(memo, 'financial_analysis.other_income_expenses');
+  if (!isNum(v) || v === 0) return [];
+  return [flag('normalization:financial_analysis.other_income_expenses', 'warning', 'cash_flow_normalization',
+    `Other income / (expense) of ${usd(v)} is added to EBITDA as extracted (sign convention: positive adds to cash ` +
+      'available for debt service, negative reduces it). Confirm the sign, that the item is not already inside net income, ' +
+      'and whether it is recurring: a one-time gain should not raise recurring cash flow, and a non-recurring expense is ' +
+      'commonly added back.')];
 }
 
 function thresholdFlags(evidence) {
@@ -154,7 +185,8 @@ function assessUncertainty(memo, evidence, flags) {
   add(conf === 'low' ? 3 : conf === 'medium' ? 1 : conf === 'high' ? 0 : 2, `extraction confidence reported as ${conf || 'unreported'}`);
   const nReview = flags.filter((f) => f.category === 'field_review').length;
   add(Math.min(3, Math.ceil(nReview / 3)), `${nReview} field(s) marked uncertain by the extraction step`);
-  add(flags.some((f) => f.category === 'integrity') ? 3 : 0, 'a stored figure disagrees with its recomputation');
+  add(flags.some((f) => f.category === 'integrity' && f.severity === 'blocker') ? 3 : 0, 'a stored figure disagrees with its recomputation');
+  add(flags.some((f) => f.category === 'integrity' && f.severity === 'warning') ? 2 : 0, 'a key figure was stated by the model and could not be recomputed');
   const dscr = evidence.find((e) => e.id === 'financial_analysis.dscr');
   add(dscr && dscr.value === null ? 2 : 0, 'DSCR could not be computed');
   add(flags.some((f) => f.category === 'narrative_unsupported_figure') ? 1 : 0, 'narrative contains figures not found in the data');
@@ -197,6 +229,7 @@ export function buildReviewPacket(memo, { config = null } = {}) {
     ...integrityFlags(evidence),
     ...validation,
     ...thresholdFlags(evidence),
+    ...cashFlowNormalizationFlags(memo),
     ...confidenceFlag(meta),
     ...fieldReviewFlags(meta),
     ...narrativeFlags(memo),

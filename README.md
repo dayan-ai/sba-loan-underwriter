@@ -25,10 +25,14 @@ financial statements, loan request). The pipeline then:
 1. **Extracts** structured data with an LLM (Anthropic Claude, forced tool-use against a JSON Schema) —
    every field nullable, uncertain fields listed for review, borrower text treated as data, never as
    instructions (prompt-injection guards before and after the documents).
-2. **Computes** EBITDA, debt service, DSCR and LTV **in code** from the extracted components — the model
-   never does arithmetic — against thresholds from configuration, each tagged with its provenance.
-3. **Drafts** only three prose fields (summary, strengths, weaknesses) with an LLM, fact-checks every
-   number in that prose against the data, and fills the lender's memo template deterministically.
+2. **Computes** EBITDA, debt service, DSCR and LTV **in code** from the extracted components, against
+   thresholds from configuration, each tagged with its provenance. One exception: when the documents
+   give no monthly debt payment figure, the annual debt service the model states is used as-is. The
+   evidence ledger then labels it *extracted* with integrity `stated_not_recomputable`, the reviewer must
+   acknowledge a warning about it, and no DSCR-versus-threshold comparison is shown.
+3. **Drafts** only three prose fields (summary, strengths, weaknesses) with an LLM, checks every figure
+   in that prose against the data at the precision it is written (unsupported figures are flagged for
+   the reviewer, not removed), and fills the lender's memo template deterministically.
 4. **Builds a review packet** for a human: an evidence ledger (extracted / computed / configured /
    missing, with formulas and an independent recomputation), uncertainty reasons, input-plausibility
    checks, and screens for prohibited-basis references, decision language and compliance claims.

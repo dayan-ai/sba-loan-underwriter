@@ -7,7 +7,11 @@
  * config/underwriting-config.json) or `missing`. Computed figures are
  * recomputed here independently of n8n/lib/extraction-core.js, so a stale or
  * tampered stored value shows up as an integrity mismatch instead of being
- * trusted.
+ * trusted. A "computed" slot that holds a value the code could NOT derive from
+ * its inputs (the model stated it, e.g. an annual debt service with no monthly
+ * payment figure) is labelled `extracted` with integrity
+ * `stated_not_recomputable`, and every figure computed from it lists it in
+ * `unverified_inputs`.
  *
  * Pure functions; the input memo is never mutated.
  */
@@ -91,7 +95,11 @@ export function recompute(memo) {
   const ebitdaAfter = isNum(ebitdaBefore) && isNum(fin.distributions) ? round(ebitdaBefore - fin.distributions, 2) : null;
   const months = isNum(fin.number_of_months) ? fin.number_of_months : DEFAULT_MONTHS;
   const ads = isNum(fin.monthly_debt_payment_total) ? round(fin.monthly_debt_payment_total * months, 2) : null;
-  const ratio = (num) => (isNum(num) && isNum(ads) && ads !== 0 ? round(num / ads, 4) : null);
+  // Same fallback as extraction-core.js: with no monthly payment figure, the
+  // ratios use the stated annual figure. The ratio arithmetic is still
+  // verified; the stated input itself is not recomputable (see computedItem).
+  const adsForRatios = isNum(ads) ? ads : isNum(fin.annual_debt_service) ? fin.annual_debt_service : null;
+  const ratio = (num) => (isNum(num) && isNum(adsForRatios) && adsForRatios !== 0 ? round(num / adsForRatios, 4) : null);
   const basis = isNum(col.appraised_value) && isNum(col.purchase_price) ? Math.min(col.appraised_value, col.purchase_price) : null;
 
   return {
@@ -162,14 +170,37 @@ function integrityOf(stored, recomputed, tolerance) {
   return Math.abs(stored - recomputed) <= tolerance ? 'consistent' : 'mismatch';
 }
 
+export const STATED_NOT_RECOMPUTABLE = 'stated_not_recomputable';
+
+/** Ids of stated (not recomputable) figures that `inputs` depend on, directly or through other computed figures. */
+function unverifiedInputsOf(inputIds, itemsById) {
+  const out = new Set();
+  for (const p of inputIds) {
+    const item = itemsById.get(p);
+    if (!item) continue;
+    if (item.integrity === STATED_NOT_RECOMPUTABLE) out.add(p);
+    for (const u of item.unverified_inputs || []) out.add(u);
+  }
+  return [...out];
+}
+
 function computedItem(memo, spec, recomputed, flagged, itemsById) {
   const stored = getPath(memo, spec.id);
   const value = isNum(stored) ? stored : null;
+  const integrity = integrityOf(stored, recomputed[spec.id], spec.tolerance);
   const inputs = spec.inputs.map((p) => ({ id: p, value: isNum(getPath(memo, p)) ? getPath(memo, p) : null }));
-  const inherited = spec.inputs.filter((p) => itemsById.get(p) && itemsById.get(p).needs_review);
-  const own = reviewReasonsFor(spec.id, flagged);
-  const reasons = own.concat(inherited.map((p) => 'input needs review: ' + p));
-  if (spec.id === 'financial_analysis.annual_debt_service' && recomputed._months_assumed && isNum(value)) {
+  const unverified = unverifiedInputsOf(spec.inputs, itemsById);
+  // A stated value did not come from its inputs, so their review reasons do not apply to it.
+  const inherited = integrity === STATED_NOT_RECOMPUTABLE ? []
+    : spec.inputs.filter((p) => itemsById.get(p) && itemsById.get(p).needs_review && !unverified.includes(p));
+  const reasons = reviewReasonsFor(spec.id, flagged).concat(inherited.map((p) => 'input needs review: ' + p));
+  if (integrity === STATED_NOT_RECOMPUTABLE) {
+    reasons.push(spec.id === 'financial_analysis.annual_debt_service'
+      ? 'stated by the extraction model; no monthly payment figure to recompute it from (monthly × months)'
+      : 'stated by the extraction model; could not be recomputed from its inputs');
+  }
+  for (const u of unverified) reasons.push('depends on a figure stated by the model and not recomputed: ' + u);
+  if (spec.id === 'financial_analysis.annual_debt_service' && recomputed._months_assumed && isNum(value) && integrity !== STATED_NOT_RECOMPUTABLE) {
     reasons.push('months not stated in the documents; 12 assumed');
   }
   return {
@@ -177,11 +208,13 @@ function computedItem(memo, spec, recomputed, flagged, itemsById) {
     label: spec.label,
     unit: spec.unit,
     value,
-    provenance: isNum(value) ? 'computed' : 'missing',
+    // A value code could not derive is the model's, whatever slot it sits in.
+    provenance: !isNum(value) ? 'missing' : integrity === STATED_NOT_RECOMPUTABLE ? 'extracted' : 'computed',
     formula: spec.formula,
     inputs,
     recomputed_value: recomputed[spec.id],
-    integrity: integrityOf(stored, recomputed[spec.id], spec.tolerance),
+    integrity,
+    unverified_inputs: unverified,
     needs_review: reasons.length > 0,
     review_reasons: reasons,
   };
@@ -263,6 +296,16 @@ export function thresholdObservations(evidence) {
     const item = byId.get(id);
     const value = item ? item.value : null;
     const base = { metric: id, value, threshold: thr ? thr.value : null, threshold_status: thr ? thr.threshold_status : 'unknown' };
+    // A figure that rests on a model-stated value code could not recompute is
+    // not compared either, until a reviewer has confirmed that value.
+    const unverified = item ? (item.integrity === STATED_NOT_RECOMPUTABLE ? [id] : []).concat(item.unverified_inputs || []) : [];
+    if (item && item.integrity !== 'mismatch' && unverified.length) {
+      return {
+        ...base,
+        observation: `${label}${isNum(value) ? ' of ' + fmt(value, unit) : ''} rests on a figure stated by the extraction model ` +
+          `that could not be recomputed (${unverified.join(', ')}), so no comparison is shown until a reviewer confirms it.`,
+      };
+    }
     // A figure that failed its integrity check must not be compared against anything.
     if (item && item.integrity === 'mismatch') {
       return {

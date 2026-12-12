@@ -64,6 +64,8 @@ check('instruction covers the new-company branch', textBlocks.some((t) => t.text
 check('instruction says distributions is a positive magnitude', textBlocks.some((t) => t.text.includes('never negative')), '');
 check('instruction says use 0 not null when confirmed none', textBlocks.some((t) => t.text.includes('report 0 (not null)')), '');
 check('instruction forbids self-computed DSCR/EBITDA', textBlocks.some((t) => t.text.includes('Do NOT compute annual_debt_service')), '');
+check('instruction states the other_income_expenses sign convention and asks whether it recurs (SBA-M4)',
+  textBlocks.some((t) => t.text.includes('positive adds to cash available for debt service') && t.text.includes('ADDS this figure to EBITDA') && t.text.includes('recurring or one-time')), '');
 let emptyDocErr = '';
 try { core.buildRequestBody([], null); } catch (e) { emptyDocErr = e.message; }
 check('empty document list rejected', emptyDocErr.includes('non-empty array'), emptyDocErr);

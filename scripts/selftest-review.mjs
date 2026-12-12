@@ -77,6 +77,36 @@ check('a missing memo is rejected with a clear error', threw.includes('expected 
 const noConfig = buildReviewPacket(clone(base));
 check('without config, threshold origin is reported as unknown (still flagged)', noConfig.flags.some((f) => f.id === 'threshold:dscr_minimum_required' && /not recorded/.test(f.message)), '');
 
+// --- SBA-H2: a model-stated annual debt service (audit probe E12) ---------------
+{
+  const stated = clone(base);
+  stated.financial_analysis = { ...stated.financial_analysis, monthly_debt_payment_total: null, annual_debt_service: 200000, ebitda_before_distributions: 640000, ebitda_after_distributions: 460000, dscr: 2.3, dscr_before_distributions: 3.2 };
+  const p = buildReviewPacket(stated, { config });
+  const e = (id) => p.evidence.find((x) => x.id === id);
+  const ads = e('financial_analysis.annual_debt_service');
+  check('a stated annual debt service is labelled extracted, not computed', ads.provenance === 'extracted', ads.provenance);
+  check('…with integrity stated_not_recomputable', ads.integrity === 'stated_not_recomputable', ads.integrity);
+  check('…and a review reason saying why', ads.needs_review && ads.review_reasons.some((r) => r.includes('stated by the extraction model')), JSON.stringify(ads.review_reasons));
+  check('DSCR rows derived from it carry a needs-review reason', ['financial_analysis.dscr', 'financial_analysis.dscr_before_distributions'].every((id) =>
+    e(id).unverified_inputs.includes('financial_analysis.annual_debt_service') && e(id).review_reasons.some((r) => r.includes('stated by the model'))), '');
+  check('the ratio arithmetic itself is still verified', e('financial_analysis.dscr').integrity === 'consistent', e('financial_analysis.dscr').integrity);
+  const f = p.flags.find((x) => x.id === 'integrity:financial_analysis.annual_debt_service');
+  check('a warning flag integrity:<id> is raised and must be acknowledged', f && f.severity === 'warning' && p.review_requirements.required_acknowledgements.includes(f.id), JSON.stringify(f));
+  const obs = p.threshold_observations.filter((o) => o.metric.includes('dscr')).map((o) => o.observation).join(' ');
+  check('no DSCR threshold comparison is shown for it', !/above|below|equal to/.test(obs) && obs.includes('could not be recomputed'), obs);
+  check('uncertainty names the stated figure', p.uncertainty.reasons.some((r) => r.includes('stated by the model')), JSON.stringify(p.uncertainty.reasons));
+  check('a computed debt service (cypress-ridge) raises no such flag', !packet.flags.some((x) => x.id === 'integrity:financial_analysis.annual_debt_service'), '');
+}
+
+// --- SBA-M4: other income / (expense) sign convention ---------------------------
+{
+  const f = packet.flags.find((x) => x.id === 'normalization:financial_analysis.other_income_expenses');
+  check('a non-zero other income/(expense) raises a warning needing acknowledgement', f && f.severity === 'warning' && f.requires_acknowledgement, JSON.stringify(f));
+  check('…that explains the sign convention and asks whether it recurs', f && /positive adds to cash/.test(f.message) && /recurring/.test(f.message) && f.message.includes('-$15,000'), f && f.message);
+  const zero = clone(base); zero.financial_analysis = { ...zero.financial_analysis, other_income_expenses: 0, ebitda_before_distributions: 655000, ebitda_after_distributions: 475000, dscr: 0.9896, dscr_before_distributions: 1.3646 };
+  check('zero or missing other income/(expense) raises none', !buildReviewPacket(zero, { config }).flags.some((x) => x.category === 'cash_flow_normalization'), '');
+}
+
 // --- integrity ------------------------------------------------------------------
 console.log('\nintegrity — stored figures are recomputed, not trusted');
 const tampered = clone(base); tampered.financial_analysis.dscr = 1.45;
