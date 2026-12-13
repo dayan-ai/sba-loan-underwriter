@@ -31,8 +31,23 @@ const isDev = process.env.NODE_ENV !== "production";
 const DEV_API_PROXY_TARGET =
   process.env.NEXT_DEV_API_PROXY || "http://localhost:8787";
 
+/*
+ * Public demo switch (docs/DEMO.md; set only by `npm run build:demo`). Always
+ * defined here so the bundler sees a constant: a normal build inlines "" and
+ * can drop the demo-only code paths and data instead of shipping them inert.
+ */
+const isDemo = process.env.NEXT_PUBLIC_DEMO_MODE === "1";
+const env = { NEXT_PUBLIC_DEMO_MODE: isDemo ? "1" : "" };
+// The bundler keeps the (inert) demo modules, but a normal build swaps the
+// ~200 KB of synthetic demo data for an empty list so it is not shipped.
+const turbopack: NextConfig["turbopack"] = isDemo
+  ? {}
+  : { resolveAlias: { "@/lib/demo/cases.generated.json": "./src/lib/demo/cases.none.json" } };
+
 const nextConfig: NextConfig = isDev
   ? {
+      env,
+      turbopack,
       async rewrites() {
         return [
           {
@@ -43,6 +58,8 @@ const nextConfig: NextConfig = isDev
       },
     }
   : {
+      env,
+      turbopack,
       output: "export",
     };
 

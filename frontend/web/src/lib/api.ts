@@ -19,49 +19,20 @@
  * serves the static export and proxies `/api/*` to the API container
  * (nginx.conf; Caddy terminates TLS in front of it in deploy/oracle). Either
  * way this file does not need to know where `/api` actually is.
+ *
+ * Public demo build only (`npm run build:demo`, NEXT_PUBLIC_DEMO_MODE=1; see
+ * docs/DEMO.md): every exported call below is answered in memory by
+ * lib/demo/adapter.ts from precomputed synthetic data, and no request is made
+ * at all. A normal build (`npm run build`) never takes those branches.
  */
 
-// --- error shapes -----------------------------------------------------------
+// --- error shapes (lib/api-errors.ts) ---------------------------------------
 
-/**
- * Thrown for any non-2xx response other than 401. Carries the server's own
- * `error` message and, where the backend supplies one (supabase/schema.sql's
- * loan_jobs.error_code, e.g. 'daily_limit_reached'), a stable machine-readable
- * `code` -- check `code`, never pattern-match `message`, the same lesson
- * the earlier UI's daily-limit detection learned the hard way.
- */
-export class ApiError extends Error {
-  readonly status: number;
-  readonly code: string | null;
+import { ApiError, NetworkError, SessionExpiredError } from "./api-errors";
+import { DEMO_MODE } from "./demo/mode";
+import * as demo from "./demo/adapter";
 
-  constructor(message: string, status: number, code: string | null = null) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-    this.code = code;
-  }
-}
-
-/**
- * Every /api/* route responds 401 the same way for "not signed in" and "the
- * session cookie's refresh token is dead" (see withAuth in frontend/index.mjs) --
- * there is nothing more specific to distinguish, so this is the one error
- * type every caller should catch to send the user back to /login.
- */
-export class SessionExpiredError extends ApiError {
-  constructor() {
-    super("Your session has expired. Please sign in again.", 401, null);
-    this.name = "SessionExpiredError";
-  }
-}
-
-/** The fetch itself failed (offline, DNS, CORS, etc.) -- never reached the server. */
-export class NetworkError extends ApiError {
-  constructor() {
-    super("Could not reach the server. Check your connection and try again.", 0, null);
-    this.name = "NetworkError";
-  }
-}
+export { ApiError, NetworkError, SessionExpiredError };
 
 // --- shared response shapes (mirrors frontend/index.mjs) ----------------------
 
@@ -275,6 +246,7 @@ const postJson = <T>(path: string, body: unknown, options?: Pick<RequestOptions,
 // --- auth ---------------------------------------------------------------------
 
 export function login(email: string, password: string): Promise<Me> {
+  if (DEMO_MODE) return demo.login();
   // sessionAware: false -- see RequestOptions.sessionAware above. A wrong
   // password must surface as an ordinary ApiError with the server's own
   // message, not SessionExpiredError.
@@ -282,30 +254,37 @@ export function login(email: string, password: string): Promise<Me> {
 }
 
 export function logout(): Promise<{ ok: true }> {
+  if (DEMO_MODE) return demo.logout();
   return postJson<{ ok: true }>("/api/logout", {});
 }
 
 /** Throws SessionExpiredError when there is no valid session -- callers decide what that means for their screen. */
 export function me(): Promise<Me> {
+  if (DEMO_MODE) return demo.me();
   return request<Me>("/api/me", { method: "GET" });
 }
 
 // --- uploads / jobs -------------------------------------------------------
 
 export function createUploadTickets(files: UploadManifestFile[]): Promise<UploadTicketResponse> {
+  if (DEMO_MODE) return demo.createUploadTickets();
   return postJson<UploadTicketResponse>("/api/uploads", { files });
 }
 
+/** In the demo build the "ticket" is the id of a synthetic case (lib/demo/cases.ts). */
 export function createJob(ticket: string): Promise<CreateJobResponse> {
+  if (DEMO_MODE) return demo.createJob(ticket);
   return postJson<CreateJobResponse>("/api/jobs", { ticket });
 }
 
 /** `signal` lets the poller abandon an in-flight request when the screen unmounts. */
 export function getJob(jobId: string, options?: { signal?: AbortSignal }): Promise<JobStatusResponse> {
+  if (DEMO_MODE) return demo.getJob(jobId, options);
   return request<JobStatusResponse>(`/api/jobs/${encodeURIComponent(jobId)}`, { method: "GET", signal: options?.signal });
 }
 
 /** Records a human review of the DRAFT (never a credit decision). The server re-validates everything. */
 export function submitReview(jobId: string, submission: ReviewSubmission): Promise<{ review: ReviewState }> {
+  if (DEMO_MODE) return demo.submitReview(jobId, submission);
   return postJson<{ review: ReviewState }>(`/api/jobs/${encodeURIComponent(jobId)}/review`, submission);
 }
