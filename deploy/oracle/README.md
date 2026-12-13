@@ -209,7 +209,14 @@ curl -s -o /dev/null -w '%{http_code}\n' https://n8n.example.com/webhook/loan-jo
 
 ## 9. Set up n8n
 
-The workflow is generated from this repository.
+**Restrict the n8n editor.** n8n holds `SUPABASE_SERVICE_ROLE_KEY` and the AI and Google credentials,
+and its login page is the only thing protecting them. Do not leave `n8n.example.com` open to the
+internet: allow only your own IP addresses in the Caddyfile (a `remote_ip` matcher in front of the
+editor, keeping `/webhook/*` reachable for the API over the internal network) or put the editor behind
+a VPN such as WireGuard or Tailscale.
+
+The workflow is generated from this repository. `node n8n/build-workflow.mjs --check` validates it
+without writing anything.
 
 1. Open https://n8n.example.com and create the owner account.
 2. In Google Cloud Console → Credentials → your OAuth client, add the
@@ -296,7 +303,9 @@ permission errors on Supabase's own schemas, dump as `-U supabase_admin`.
 ## 13. Day-to-day operations
 
 - **Deploy an update:** `cd ~/sba-pipeline && git pull && cd deploy/oracle && docker compose up -d --build`
-- **Logs:** `docker compose logs -f api` (or `web`, `n8n`, `caddy`); they rotate at 3 × 10 MB per service
+- **Logs:** `docker compose logs -f api` (or `web`, `n8n`, `caddy`); they rotate at 3 × 10 MB per service.
+  The API writes one JSON line per request; find a user-reported error by its `reference` id
+  (`docker compose logs api | grep <id>`). `LOG_LEVEL=error` keeps only errors.
 - **n8n upgrades:** change `N8N_VERSION` deliberately, after a backup; don't track `latest`
 - **OS updates:** Ubuntu's unattended-upgrades is on by default; reboot occasionally for kernel updates (all services restart on their own)
 
@@ -311,7 +320,9 @@ If you'd rather keep Supabase managed, skip step 6 and follow
   `https://<project-ref>.supabase.co`.
 - In `docker-compose.yml`, remove `supabase` from the `networks:` of `caddy`,
   `api` and `n8n`, and delete the top-level `networks:` block.
-- In `Caddyfile`, delete the `@signedUploads` matcher and its `handle` block.
+- In `Caddyfile`, delete the `@signedUploads` matcher and its `handle` block, and add
+  `https://<project-ref>.supabase.co` to the Content-Security-Policy `connect-src` (the browser then
+  uploads straight to Supabase Cloud instead of the same-origin `/supabase/` route).
 - In step 10, run the scripts from your laptop with `.env` pointing at the project.
 
 The trade-off: Supabase's free plan pauses projects after a period of

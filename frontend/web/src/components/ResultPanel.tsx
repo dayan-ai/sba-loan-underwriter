@@ -1,9 +1,11 @@
+import { useId } from "react";
 import { motion } from "framer-motion";
 import type { JobStatusResponse } from "@/lib/api";
 import { fmtMoney, fmtPercent, fmtRatio, guarantorSummaryText } from "@/lib/format";
 import { exportJobAsCsv, exportJobAsXlsx } from "@/lib/export";
-import { GLASS_CARD } from "@/lib/ui";
+import { FOCUS_RING, GLASS_CARD, VIEW_HEADING } from "@/lib/ui";
 import { ReviewPanel } from "@/components/ReviewPanel";
+import { DEMO_MODE } from "@/lib/demo/mode";
 
 interface ResultPanelProps {
   job: JobStatusResponse;
@@ -13,7 +15,7 @@ interface ResultPanelProps {
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-xs uppercase tracking-wide text-slate-500">{label}</span>
+      <span className="text-xs uppercase tracking-wide text-slate-400">{label}</span>
       <span className="font-mono text-sm text-slate-100">{value}</span>
     </div>
   );
@@ -26,6 +28,7 @@ const fieldVariants = {
 
 export function ResultPanel({ job, onNewJob }: ResultPanelProps) {
   const r = job.result;
+  const headingId = useId();
 
   // A comparison against the configured threshold, not a verdict (see the review panel).
   const dscrSuffix =
@@ -37,8 +40,10 @@ export function ResultPanel({ job, onNewJob }: ResultPanelProps) {
 
   return (
     <div className="flex w-full flex-col items-center">
-    <section className="w-full max-w-2xl">
-      <h2 className="mb-4 text-lg font-semibold text-slate-50">Draft result</h2>
+    <section className="w-full max-w-2xl" aria-labelledby={headingId}>
+      <h2 id={headingId} tabIndex={-1} data-view-heading="" className={VIEW_HEADING}>
+        Draft result
+      </h2>
 
       <div className={GLASS_CARD}>
         <motion.div
@@ -64,37 +69,38 @@ export function ResultPanel({ job, onNewJob }: ResultPanelProps) {
           </motion.div>
         </motion.div>
 
-        <p className="mt-5 text-xs uppercase tracking-wide text-slate-500">Guarantor summary</p>
+        <p className="mt-5 text-xs uppercase tracking-wide text-slate-400">Guarantor summary</p>
         <p className="mt-1 whitespace-pre-line text-sm text-slate-300">{guarantorSummaryText(r?.guarantors)}</p>
 
-        <p className="mt-4 text-xs uppercase tracking-wide text-slate-500">Narrative summary</p>
+        <p className="mt-4 text-xs uppercase tracking-wide text-slate-400">Narrative summary</p>
         <p className="mt-1 whitespace-pre-line text-sm text-slate-300">{r?.narrative_summary || "—"}</p>
 
         <div className="mt-6 flex flex-wrap gap-2">
-          {job.output_sheet_url && (
+          {/* The demo has no Sheet, Doc or PDF output (no backend); only the client-side exports below. */}
+          {!DEMO_MODE && job.output_sheet_url && (
             <a
               href={job.output_sheet_url}
               target="_blank"
               rel="noopener"
-              className="rounded-lg bg-amber-400/90 px-3.5 py-1.5 text-sm font-medium text-slate-950 transition hover:brightness-105"
+              className={`rounded-lg bg-amber-400/90 px-3.5 py-1.5 text-sm font-medium text-slate-950 transition hover:brightness-105 ${FOCUS_RING}`}
             >
               Open Sheet ↗
             </a>
           )}
-          {job.output_doc_url && (
+          {!DEMO_MODE && job.output_doc_url && (
             <a
               href={job.output_doc_url}
               target="_blank"
               rel="noopener"
-              className="rounded-lg bg-amber-400/90 px-3.5 py-1.5 text-sm font-medium text-slate-950 transition hover:brightness-105"
+              className={`rounded-lg bg-amber-400/90 px-3.5 py-1.5 text-sm font-medium text-slate-950 transition hover:brightness-105 ${FOCUS_RING}`}
             >
               Open Memo ↗
             </a>
           )}
-          {job.output_doc_pdf_url && (
+          {!DEMO_MODE && job.output_doc_pdf_url && (
             <a
               href={job.output_doc_pdf_url}
-              className="rounded-lg bg-amber-400/90 px-3.5 py-1.5 text-sm font-medium text-slate-950 transition hover:brightness-105"
+              className={`rounded-lg bg-amber-400/90 px-3.5 py-1.5 text-sm font-medium text-slate-950 transition hover:brightness-105 ${FOCUS_RING}`}
             >
               Download PDF ↓
             </a>
@@ -102,14 +108,14 @@ export function ResultPanel({ job, onNewJob }: ResultPanelProps) {
           <button
             type="button"
             onClick={() => exportJobAsCsv(job)}
-            className="rounded-lg border border-white/10 px-3.5 py-1.5 text-sm text-slate-300 transition hover:bg-white/5"
+            className={`rounded-lg border border-white/10 px-3.5 py-1.5 text-sm text-slate-300 transition hover:bg-white/5 ${FOCUS_RING}`}
           >
             Download .csv
           </button>
           <button
             type="button"
             onClick={() => exportJobAsXlsx(job)}
-            className="rounded-lg border border-white/10 px-3.5 py-1.5 text-sm text-slate-300 transition hover:bg-white/5"
+            className={`rounded-lg border border-white/10 px-3.5 py-1.5 text-sm text-slate-300 transition hover:bg-white/5 ${FOCUS_RING}`}
           >
             Download .xlsx
           </button>
@@ -118,9 +124,9 @@ export function ResultPanel({ job, onNewJob }: ResultPanelProps) {
         <button
           type="button"
           onClick={onNewJob}
-          className="mt-6 text-sm text-slate-400 underline decoration-white/20 underline-offset-4 transition hover:text-slate-200"
+          className={`mt-6 rounded text-sm text-slate-300 underline decoration-white/30 underline-offset-4 transition hover:text-slate-100 ${FOCUS_RING}`}
         >
-          Process another loan
+          {DEMO_MODE ? "Choose another synthetic case" : "Process another loan"}
         </button>
       </div>
     </section>

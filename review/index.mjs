@@ -12,7 +12,9 @@
  * itself happens outside this system, by people, under the lender's policy.
  */
 
-import { buildEvidence, thresholdObservations } from './evidence.mjs';
+import { createHash } from 'node:crypto';
+
+import { buildEvidence, getPath, isNum, STATED_NOT_RECOMPUTABLE, thresholdObservations } from './evidence.mjs';
 import {
   screenComplianceClaims,
   screenDecisionLanguage,
@@ -21,7 +23,8 @@ import {
 } from './screens.mjs';
 import { validateLoanData } from './validation.mjs';
 
-export const PACKET_VERSION = 1;
+// 2: SHA-256 fingerprint over the whole draft; stated-figure and pipeline-diagnostic flags.
+export const PACKET_VERSION = 2;
 export const REVIEW_OUTCOMES = Object.freeze(['draft_accepted', 'changes_requested', 'draft_rejected']);
 export const MAX_REVIEW_NOTES = 4000;
 const MIN_NOTES_FOR_CHANGES = 10;
@@ -68,11 +71,42 @@ function fieldReviewFlags(meta) {
   return out;
 }
 
+const usd = (v) => (v < 0 ? '-$' : '$') + Math.abs(Math.round(v)).toLocaleString('en-US');
+
 function integrityFlags(evidence) {
-  return evidence
-    .filter((e) => e.integrity === 'mismatch')
-    .map((e) => flag('integrity:' + e.id, 'blocker', 'integrity',
-      `Stored ${e.label} (${e.value}) differs from an independent recomputation (${e.recomputed_value}). The draft is stale or was altered; regenerate it.`));
+  const out = [];
+  for (const e of evidence) {
+    if (e.integrity === 'mismatch') {
+      out.push(flag('integrity:' + e.id, 'blocker', 'integrity',
+        `Stored ${e.label} (${e.value}) differs from an independent recomputation (${e.recomputed_value}). The draft is stale or was altered; regenerate it.`));
+    } else if (e.integrity === STATED_NOT_RECOMPUTABLE) {
+      const dependents = evidence.filter((d) => (d.unverified_inputs || []).includes(e.id)).map((d) => d.label);
+      const shown = e.unit === 'usd' ? usd(e.value) : String(e.value);
+      out.push(flag('integrity:' + e.id, 'warning', 'integrity',
+        `${e.label} (${shown}) was stated by the extraction model and could not be recomputed by code ` +
+          `(${e.id === 'financial_analysis.annual_debt_service' ? 'no monthly debt payment figure was extracted' : 'its inputs are missing'}). ` +
+          'Confirm it against the source documents (e.g. the debt schedule)' +
+          (dependents.length ? `; ${dependents.join(' and ')} use it and are shown without a threshold comparison.` : '.')));
+    }
+  }
+  return out;
+}
+
+/*
+ * Cash-flow normalisation (SBA-M4). other_income_expenses is added to EBITDA
+ * as extracted: positive adds to cash available for debt service, negative
+ * reduces it. Whether an item is recurring, and whether it is already inside
+ * net income, is a judgement the documents rarely state, so any non-zero
+ * value needs a reviewer to confirm it.
+ */
+function cashFlowNormalizationFlags(memo) {
+  const v = getPath(memo, 'financial_analysis.other_income_expenses');
+  if (!isNum(v) || v === 0) return [];
+  return [flag('normalization:financial_analysis.other_income_expenses', 'warning', 'cash_flow_normalization',
+    `Other income / (expense) of ${usd(v)} is added to EBITDA as extracted (sign convention: positive adds to cash ` +
+      'available for debt service, negative reduces it). Confirm the sign, that the item is not already inside net income, ' +
+      'and whether it is recurring: a one-time gain should not raise recurring cash flow, and a non-recurring expense is ' +
+      'commonly added back.')];
 }
 
 function thresholdFlags(evidence) {
@@ -138,6 +172,58 @@ function fairLendingFlags(memo) {
   return out;
 }
 
+/*
+ * Pipeline diagnostics (SBA-M1, SBA-H3). n8n stores them with the draft:
+ *   _pipeline.validation.schema_issues  [{ path, severity, message }]  (strings in older drafts)
+ *   _pipeline.validation.coercions      [{ path, action, message }]    (strings in older drafts)
+ *   _pipeline.validation.warnings       [{ code, message }]            (strings in older drafts)
+ *   _narrative_issues                   [{ code: 'normalized' | 'truncated', message }]
+ * A truncated model response, or a required section of the wrong type, is a
+ * blocker; every other diagnostic is a warning the reviewer acknowledges.
+ */
+const asList = (v) => (Array.isArray(v) ? v : []);
+const messageOf = (entry) => (typeof entry === 'string' ? entry : entry && typeof entry.message === 'string' ? entry.message : JSON.stringify(entry));
+
+function uniqueIds(flags) {
+  const seen = new Map();
+  return flags.map((f) => {
+    const n = seen.get(f.id) || 0;
+    seen.set(f.id, n + 1);
+    return n ? { ...f, id: f.id + ':' + (n + 1) } : f;
+  });
+}
+
+function pipelineFlags(memo) {
+  const validation = (memo._pipeline && memo._pipeline.validation) || {};
+  const out = [];
+  asList(validation.schema_issues).forEach((issue, i) => {
+    const path = issue && typeof issue.path === 'string' ? issue.path : String(i);
+    const severity = issue && issue.severity === 'blocker' ? 'blocker' : 'warning';
+    out.push(flag('schema:' + path, severity, 'schema_validation',
+      `The extraction output did not match the schema: ${messageOf(issue)}.` +
+        (severity === 'blocker' ? ' A required section has the wrong type, so figures built from it cannot be trusted; regenerate the draft.' : ' Check this field against the source document.')));
+  });
+  asList(validation.coercions).forEach((c, i) => {
+    const path = c && typeof c.path === 'string' ? c.path : String(i);
+    out.push(flag('coercion:' + path, 'warning', 'coercion',
+      `The pipeline changed a value the extraction step returned in the wrong format: ${messageOf(c)}. Confirm the figure against the source document.`));
+  });
+  asList(validation.warnings).forEach((w, i) => {
+    const truncated = (w && w.code === 'max_tokens') || /max_tokens|truncat/i.test(messageOf(w));
+    out.push(truncated
+      ? flag('truncation:extraction', 'blocker', 'truncation',
+        `The extraction response was cut off (${messageOf(w)}). Fields may be missing or incomplete; regenerate the draft.`)
+      : flag('pipeline-warning:' + i, 'warning', 'pipeline_warning', `Extraction warning: ${messageOf(w)}`));
+  });
+  asList(memo._narrative_issues).forEach((issue, i) => {
+    out.push(issue && issue.code === 'truncated'
+      ? flag('truncation:narrative', 'blocker', 'truncation', `${messageOf(issue)} Regenerate the narrative.`)
+      : flag('narrative-normalization:' + i, 'warning', 'narrative_normalization',
+        `The narrative returned by the model was reshaped before use: ${messageOf(issue)}. Check the drafted prose.`));
+  });
+  return uniqueIds(out);
+}
+
 function calculationNoteFlags(memo) {
   return (Array.isArray(memo.calculation_notes) ? memo.calculation_notes : []).map((n, i) =>
     flag('calc-note:' + i, 'info', 'calculation_note', String(n)));
@@ -154,7 +240,8 @@ function assessUncertainty(memo, evidence, flags) {
   add(conf === 'low' ? 3 : conf === 'medium' ? 1 : conf === 'high' ? 0 : 2, `extraction confidence reported as ${conf || 'unreported'}`);
   const nReview = flags.filter((f) => f.category === 'field_review').length;
   add(Math.min(3, Math.ceil(nReview / 3)), `${nReview} field(s) marked uncertain by the extraction step`);
-  add(flags.some((f) => f.category === 'integrity') ? 3 : 0, 'a stored figure disagrees with its recomputation');
+  add(flags.some((f) => f.category === 'integrity' && f.severity === 'blocker') ? 3 : 0, 'a stored figure disagrees with its recomputation');
+  add(flags.some((f) => f.category === 'integrity' && f.severity === 'warning') ? 2 : 0, 'a key figure was stated by the model and could not be recomputed');
   const dscr = evidence.find((e) => e.id === 'financial_analysis.dscr');
   add(dscr && dscr.value === null ? 2 : 0, 'DSCR could not be computed');
   add(flags.some((f) => f.category === 'narrative_unsupported_figure') ? 1 : 0, 'narrative contains figures not found in the data');
@@ -164,6 +251,9 @@ function assessUncertainty(memo, evidence, flags) {
   const vWarnings = flags.filter((f) => f.category === 'validation' && f.severity === 'warning').length;
   add(vBlockers ? 3 : 0, `${vBlockers} validation blocker(s)`);
   add(Math.min(2, vWarnings), `${vWarnings} validation warning(s)`);
+  add(flags.some((f) => f.category === 'truncation') ? 3 : 0, 'a model response was cut off');
+  const nPipeline = flags.filter((f) => ['schema_validation', 'coercion', 'narrative_normalization', 'pipeline_warning'].includes(f.category)).length;
+  add(Math.min(2, nPipeline), `${nPipeline} schema, coercion or narrative-shape diagnostic(s) from the pipeline`);
 
   return {
     level: score <= 1 ? 'low' : score <= 4 ? 'medium' : 'high',
@@ -174,15 +264,26 @@ function assessUncertainty(memo, evidence, flags) {
   };
 }
 
-/** 32-bit FNV-1a over a canonical string -- binds a review to the exact packet it was made against. */
-export function fingerprintOf(evidence, flags) {
-  const canonical = JSON.stringify([PACKET_VERSION, flags.map((f) => f.id), evidence.map((e) => [e.id, e.value])]);
-  let h = 0x811c9dc5;
-  for (let i = 0; i < canonical.length; i++) {
-    h ^= canonical.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
+/** JSON with object keys sorted at every depth, so equal data always serialises identically. */
+export function canonicalJson(value) {
+  if (Array.isArray(value)) return '[' + value.map((v) => canonicalJson(v === undefined ? null : v)).join(',') + ']';
+  if (value && typeof value === 'object') {
+    return '{' + Object.keys(value).filter((k) => value[k] !== undefined).sort()
+      .map((k) => JSON.stringify(k) + ':' + canonicalJson(value[k])).join(',') + '}';
   }
-  return h.toString(16).padStart(8, '0');
+  return JSON.stringify(value === undefined ? null : value);
+}
+
+/**
+ * SHA-256 (hex) over the canonical JSON of the whole stored draft (figures,
+ * narrative, names, pipeline diagnostics), the flag ids and the evidence
+ * ledger. Any change to the draft, or to what the review layer derives from
+ * it, gives a new fingerprint, so a stored review made against another
+ * version is reported as stale.
+ */
+export function fingerprintOf(memo, evidence, flags) {
+  const canonical = canonicalJson([PACKET_VERSION, memo, flags.map((f) => f.id), evidence]);
+  return createHash('sha256').update(canonical, 'utf8').digest('hex');
 }
 
 export function buildReviewPacket(memo, { config = null } = {}) {
@@ -195,8 +296,10 @@ export function buildReviewPacket(memo, { config = null } = {}) {
 
   const flags = [
     ...integrityFlags(evidence),
+    ...pipelineFlags(memo),
     ...validation,
     ...thresholdFlags(evidence),
+    ...cashFlowNormalizationFlags(memo),
     ...confidenceFlag(meta),
     ...fieldReviewFlags(meta),
     ...narrativeFlags(memo),
@@ -221,7 +324,7 @@ export function buildReviewPacket(memo, { config = null } = {}) {
       can_accept_draft: blockers.length === 0,
       allowed_outcomes: REVIEW_OUTCOMES.slice(),
     },
-    fingerprint: fingerprintOf(evidence, flags),
+    fingerprint: fingerprintOf(memo, evidence, flags),
   };
 }
 
@@ -230,7 +333,7 @@ const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 
 /**
  * Validates a reviewer's submission against the packet they were shown.
- * submission: { outcome, acknowledged_flags: string[], notes: string, attestation: boolean, packet_fingerprint?: string }
+ * submission: { outcome, acknowledged_flags: string[], notes: string, attestation: boolean, packet_fingerprint: string }
  */
 export function validateReviewSubmission(packet, submission) {
   const errors = [];
@@ -253,7 +356,10 @@ export function validateReviewSubmission(packet, submission) {
   const notes = (typeof s.notes === 'string' ? s.notes : '').replace(CONTROL_CHARS, '').trim();
   if (notes.length > MAX_REVIEW_NOTES) errors.push(`notes must be at most ${MAX_REVIEW_NOTES} characters.`);
 
-  if (s.packet_fingerprint !== undefined && s.packet_fingerprint !== packet.fingerprint) {
+  // Required: a review is only meaningful against the exact draft the reviewer saw.
+  if (typeof s.packet_fingerprint !== 'string' || !s.packet_fingerprint) {
+    errors.push('packet_fingerprint is required. Reload the draft and review it again.');
+  } else if (s.packet_fingerprint !== packet.fingerprint) {
     errors.push('The draft changed since you opened it. Reload it and review again.');
   }
 

@@ -27,6 +27,7 @@ const MAX_TOKENS = 16000;
 const TOOL_NAME = 'extract_loan_data';
 
 /*
+ * EXPERIMENTAL / not wired in production (the n8n workflow uses Anthropic).
  * Gemini extraction path — extraction step only (alternative provider).
  * Confirmed against ai.google.dev's own raw docs (not a summarized/paraphrased
  * source) before wiring this in:
@@ -101,9 +102,14 @@ const EXTRACTION_INSTRUCTION = [
   '  number — never negative. If the documents show that no distributions were',
   '  taken, report 0 (not null) — that is a confirmed fact, not a missing one.',
   '  Only use null when the documents simply don\'t address distributions at all.',
-  '- other_income_expenses: signed — positive if it added to cash available for',
-  '  debt service, negative if it reduced it (e.g. a one-time gain or a non-',
-  '  recurring expense called out in the statements).',
+  '- other_income_expenses: income or expense the statements report OUTSIDE',
+  '  net_income (never an item already inside net_income). Sign convention:',
+  '  positive adds to cash available for debt service, negative reduces it. The',
+  '  pipeline ADDS this figure to EBITDA exactly as you report it, and does not',
+  '  judge whether it recurs. When it is non-zero, add an entry to',
+  '  fields_needing_review naming the item and whether the documents say it is',
+  '  recurring or one-time, e.g. "financial_analysis.other_income_expenses',
+  '  (one-time relocation cost)", so a reviewer can normalise it.',
   '- monthly_debt_payment_total: the TOTAL monthly principal-and-interest payment',
   '  across ALL debt the borrower will carry going forward — existing obligations',
   '  that remain outstanding plus the proposed loan — not the proposed loan alone.',
@@ -190,8 +196,51 @@ const EXTRACTION_INSTRUCTION = [
  * The model is told what they are so it can reference them in narrative text,
  * but it is never the source of truth for them.
  */
+/*
+ * Config validation (SBA-L12). Each threshold has one value (defaults or
+ * by_loan_type); provenance carries only status and source. A wrongly typed
+ * or out-of-range value stops the pipeline here, before any model call,
+ * instead of producing a silently wrong comparison.
+ */
+const THRESHOLD_RANGES = { dscr_minimum_required: [0, 10], max_ltv_allowed_pct: [0, 100] };
+const THRESHOLD_STATUSES = ['lender_policy', 'illustrative_default', 'unset_by_design'];
+
+function validateUnderwritingConfig(cfg) {
+  const problems = [];
+  const checkBlock = function (block, where) {
+    if (block === undefined) return;
+    if (!block || typeof block !== 'object' || Array.isArray(block)) {
+      problems.push(where + ' must be an object');
+      return;
+    }
+    Object.keys(block).forEach(function (key) {
+      const range = THRESHOLD_RANGES[key];
+      const v = block[key];
+      if (!range) {
+        problems.push(where + '.' + key + ' is not a known threshold (' + Object.keys(THRESHOLD_RANGES).join(', ') + ')');
+      } else if (v !== null && !(typeof v === 'number' && isFinite(v) && v > range[0] && v <= range[1])) {
+        problems.push(where + '.' + key + ' must be a number in (' + range[0] + ', ' + range[1] + '] or null, got ' + JSON.stringify(v));
+      }
+    });
+  };
+  checkBlock(cfg.defaults, 'defaults');
+  Object.keys(cfg.by_loan_type || {}).forEach(function (type) { checkBlock(cfg.by_loan_type[type], 'by_loan_type.' + type); });
+  Object.keys(cfg.provenance || {}).forEach(function (key) {
+    const prov = cfg.provenance[key] || {};
+    if (!THRESHOLD_RANGES[key]) problems.push('provenance.' + key + ' is not a known threshold');
+    if ('value' in prov) problems.push('provenance.' + key + '.value duplicates the threshold; keep the value only in defaults / by_loan_type');
+    if (prov.status !== undefined && THRESHOLD_STATUSES.indexOf(prov.status) === -1) {
+      problems.push('provenance.' + key + '.status must be one of ' + THRESHOLD_STATUSES.join(', '));
+    }
+  });
+  if (problems.length) {
+    throw new Error('config/underwriting-config.json is invalid: ' + problems.join('; ') + '.');
+  }
+}
+
 function resolveThresholds(loanType) {
   const cfg = UNDERWRITING_CONFIG || {};
+  validateUnderwritingConfig(cfg);
   const defaults = cfg.defaults || {};
   const perType = (cfg.by_loan_type || {})[loanType] || {};
 
@@ -304,6 +353,7 @@ function buildRequestBody(documents, loanTypeHint) {
   }
 
   const thresholds = resolveThresholds(loanTypeHint || null);
+  /** @type {Array<Record<string, any>>} */
   const content = [{ type: 'text', text: PRE_DOCUMENT_INJECTION_GUARD }];
 
   documents.forEach(function (doc) {
@@ -355,7 +405,9 @@ function buildGeminiRequestBody(documents, loanTypeHint) {
   }
 
   const thresholds = resolveThresholds(loanTypeHint || null);
-  const input = [];
+  // Same "sandwich" injection guard as the Anthropic path (SBA-L3).
+  /** @type {Array<Record<string, any>>} */
+  const input = [{ type: 'text', text: PRE_DOCUMENT_INJECTION_GUARD }];
 
   documents.forEach(function (doc) {
     assertPdfDocument(doc, 'buildGeminiRequestBody');
@@ -477,9 +529,10 @@ function parseAnthropicResponse(apiResponse) {
     );
   }
 
+  // { code, message }: the review layer turns code "max_tokens" into a blocker.
   const warnings = [];
   if (apiResponse.stop_reason === 'max_tokens') {
-    warnings.push('Response hit max_tokens (' + MAX_TOKENS + ') — the extracted object may be truncated.');
+    warnings.push({ code: 'max_tokens', message: 'Response hit max_tokens (' + MAX_TOKENS + ') — the extracted object may be truncated.' });
   }
 
   return {
@@ -495,80 +548,138 @@ function parseAnthropicResponse(apiResponse) {
 
 /*
  * Money figures frequently come back as "$1,160,000" or "(12,500)" despite the
- * instruction. Coerce anything the schema declares numeric, and log every change
- * so a reviewer can see what the pipeline touched rather than trusting it.
+ * instruction. A string in a field the schema declares numeric is converted
+ * only when it is a PLAIN number: optional sign or accounting parentheses, an
+ * optional "$", digits with correct thousands separators, an optional decimal
+ * part (and a trailing "%" in a *_pct field). Anything else -- a scale word
+ * or suffix ("$1.2M", "45k", "1.5 million"), exponent notation ("12e3"), or
+ * an annotation ("(see note 3) 45,000") -- is NOT guessed at: it becomes null
+ * and is logged. Returns a new value; the input is not modified. Every
+ * change is logged as { path, original, value, action, message } so the
+ * review layer can show it to the reviewer.
  */
-function coerceNumerics(obj, schema, path, log) {
-  if (obj === null || obj === undefined || !schema) return obj;
+const PLAIN_NUMBER_RE = /^(\()?\s*([-\u2212])?\s*(\$)?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(%)?\s*(\))?$/;
 
+function parsePlainNumber(raw, path) {
+  const m = raw.trim().match(PLAIN_NUMBER_RE);
+  if (!m) return null;
+  const parens = Boolean(m[1]);
+  if (parens !== Boolean(m[7])) return null; // unbalanced parentheses
+  if (parens && m[2]) return null; // "(-5)" is ambiguous
+  if (m[6] && !/pct$/.test(path)) return null; // a percent sign only belongs in a percentage field
+  const n = Number(m[4].replace(/,/g, '') + (m[5] || ''));
+  if (!isFinite(n)) return null;
+  return parens || m[2] ? -n : n;
+}
+
+function coerceNumerics(value, schema, path, log) {
+  if (value === null || value === undefined || !schema) return value;
   const types = [].concat(schema.type || []);
 
-  if (types.indexOf('object') !== -1 && schema.properties && typeof obj === 'object') {
-    Object.keys(schema.properties).forEach(function (key) {
-      if (Object.prototype.hasOwnProperty.call(obj, key)) {
-        obj[key] = coerceNumerics(obj[key], schema.properties[key], path ? path + '.' + key : key, log);
-      }
+  if (types.indexOf('object') !== -1 && schema.properties && typeof value === 'object' && !Array.isArray(value)) {
+    const out = {};
+    Object.keys(value).forEach(function (key) {
+      const child = schema.properties[key];
+      out[key] = child ? coerceNumerics(value[key], child, path ? path + '.' + key : key, log) : value[key];
     });
-    return obj;
+    return out;
   }
 
-  if (types.indexOf('array') !== -1 && schema.items && Array.isArray(obj)) {
-    return obj.map(function (el, i) {
+  if (types.indexOf('array') !== -1 && schema.items && Array.isArray(value)) {
+    return value.map(function (el, i) {
       return coerceNumerics(el, schema.items, path + '.' + i, log);
     });
   }
 
-  if (types.indexOf('number') !== -1 && typeof obj === 'string') {
-    const raw = obj.trim();
-    const negative = /^\(.*\)$/.test(raw) || /^-/.test(raw);
-    const digits = raw.replace(/[^0-9.]/g, '');
-    if (digits !== '' && !isNaN(Number(digits))) {
-      const value = (negative ? -1 : 1) * Number(digits);
-      log.push(path + ': coerced ' + JSON.stringify(obj) + ' -> ' + value);
-      return value;
+  if (types.indexOf('number') !== -1 && typeof value === 'string') {
+    const n = parsePlainNumber(value, path);
+    if (n !== null) {
+      log.push({ path: path, original: value, value: n, action: 'coerced', message: path + ': coerced ' + JSON.stringify(value) + ' -> ' + n });
+      return n;
     }
-    log.push(path + ': expected a number, got ' + JSON.stringify(obj) + ' — set to null');
+    log.push({
+      path: path, original: value, value: null, action: 'nulled',
+      message: path + ': expected a plain number, got ' + JSON.stringify(value) +
+        ' (units, scale words and annotations are not interpreted) -- set to null',
+    });
     return null;
   }
 
-  return obj;
+  return value;
+}
+
+/*
+ * Validates model output against the subset of JSON Schema that
+ * extraction-schema.json uses: type (including nullable unions such as
+ * ["number","null"]), enum, required, properties, items, and minimum /
+ * maximum where present. Recursive, with dot paths. Returns
+ * [{ path, severity, message }]: a REQUIRED property of the wrong type is a
+ * "blocker" (downstream code cannot use it); anything else is a "warning".
+ * Unknown extra keys are ignored. "format" is not checked (the pipeline sets
+ * the only date-time field itself).
+ */
+function jsonTypeOf(v) {
+  if (v === null) return 'null';
+  if (Array.isArray(v)) return 'array';
+  if (typeof v === 'number') return isFinite(v) ? (Number.isInteger(v) ? 'integer' : 'number') : 'non-finite number';
+  return typeof v;
+}
+
+function typeAllowed(v, types) {
+  const t = jsonTypeOf(v);
+  return types.some(function (x) { return x === t || (x === 'number' && t === 'integer'); });
+}
+
+function validateNode(value, schema, path, isRequired, issues) {
+  if (!schema || typeof schema !== 'object') return;
+  const where = path || 'root';
+  const types = [].concat(schema.type || []);
+  if (types.length && !typeAllowed(value, types)) {
+    issues.push({
+      path: where,
+      severity: isRequired ? 'blocker' : 'warning',
+      message: where + ': expected ' + types.join(' or ') + ', got ' + jsonTypeOf(value) + (isRequired ? ' (required field)' : ''),
+    });
+    return;
+  }
+  if (value === null || value === undefined) return;
+
+  if (Array.isArray(schema.enum) && schema.enum.indexOf(value) === -1) {
+    issues.push({ path: where, severity: 'warning', message: where + ': ' + JSON.stringify(value) + ' is not one of: ' + schema.enum.join(', ') });
+  }
+  if (typeof value === 'number') {
+    if (typeof schema.minimum === 'number' && value < schema.minimum) {
+      issues.push({ path: where, severity: 'warning', message: where + ': ' + value + ' is below the minimum ' + schema.minimum });
+    }
+    if (typeof schema.maximum === 'number' && value > schema.maximum) {
+      issues.push({ path: where, severity: 'warning', message: where + ': ' + value + ' is above the maximum ' + schema.maximum });
+    }
+  }
+  if (jsonTypeOf(value) === 'object' && schema.properties) {
+    const required = Array.isArray(schema.required) ? schema.required : [];
+    required.forEach(function (key) {
+      if (!Object.prototype.hasOwnProperty.call(value, key)) {
+        const p = path ? path + '.' + key : key;
+        issues.push({ path: p, severity: 'warning', message: 'missing required key: ' + p });
+      }
+    });
+    Object.keys(schema.properties).forEach(function (key) {
+      if (Object.prototype.hasOwnProperty.call(value, key)) {
+        validateNode(value[key], schema.properties[key], path ? path + '.' + key : key, required.indexOf(key) !== -1, issues);
+      }
+    });
+  }
+  if (Array.isArray(value) && schema.items) {
+    value.forEach(function (el, i) { validateNode(el, schema.items, where + '.' + i, false, issues); });
+  }
 }
 
 function validateAgainstSchema(obj) {
   const issues = [];
-
   if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) {
-    return ['root: expected an object'];
+    return [{ path: 'root', severity: 'blocker', message: 'root: expected an object, got ' + jsonTypeOf(obj) }];
   }
-
-  (LOAN_SCHEMA.required || []).forEach(function (key) {
-    if (!Object.prototype.hasOwnProperty.call(obj, key)) {
-      issues.push('missing required key: ' + key);
-    }
-  });
-
-  const loanTypeEnum = ((LOAN_SCHEMA.properties || {}).loan_type || {}).enum || [];
-  if (obj.loan_type && loanTypeEnum.indexOf(obj.loan_type) === -1) {
-    issues.push('loan_type "' + obj.loan_type + '" is not one of: ' + loanTypeEnum.join(', '));
-  }
-
-  const meta = obj.extraction_meta;
-  if (meta && typeof meta === 'object') {
-    const conf = ['high', 'medium', 'low'];
-    if (meta.overall_confidence && conf.indexOf(meta.overall_confidence) === -1) {
-      issues.push('extraction_meta.overall_confidence "' + meta.overall_confidence + '" is not high|medium|low');
-    }
-    if (!Array.isArray(meta.fields_needing_review)) {
-      issues.push('extraction_meta.fields_needing_review is not an array');
-    }
-  } else {
-    issues.push('extraction_meta is missing or not an object');
-  }
-
-  if (!Array.isArray(obj.guarantors)) {
-    issues.push('guarantors is not an array');
-  }
-
+  validateNode(obj, LOAN_SCHEMA, '', true, issues);
   return issues;
 }
 
@@ -671,16 +782,19 @@ function computeDerivedFields(extracted, sourceFilenames, thresholdsIn) {
   const out = extracted;
   const files = Array.isArray(sourceFilenames) ? sourceFilenames : [sourceFilenames];
 
-  out.extraction_meta = out.extraction_meta || {};
+  // A wrong-typed section is already a schema-validation blocker for the
+  // reviewer; replacing it with {} here keeps the arithmetic from failing.
+  const asObject = function (v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+  out.extraction_meta = asObject(out.extraction_meta);
   out.extraction_meta.source_documents = files;
   out.extraction_meta.extraction_date = new Date().toISOString();
   if (!Array.isArray(out.extraction_meta.fields_needing_review)) {
     out.extraction_meta.fields_needing_review = [];
   }
 
-  const fin = (out.financial_analysis = out.financial_analysis || {});
-  const col = (out.collateral = out.collateral || {});
-  const sum = (out.loan_summary = out.loan_summary || {});
+  const fin = (out.financial_analysis = asObject(out.financial_analysis));
+  const col = (out.collateral = asObject(out.collateral));
+  const sum = (out.loan_summary = asObject(out.loan_summary));
 
   // Thresholds are authoritative from config — never whatever the model returned.
   const thresholds = thresholdsIn || resolveThresholds(out.loan_type || null);

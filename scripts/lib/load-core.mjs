@@ -6,12 +6,12 @@
  */
 
 import { readFileSync } from 'node:fs';
+import { compileFunction } from 'node:vm';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const workingDir = join(here, '..', '..');
-export const projectDir = join(workingDir, '..');
 
 /*
  * The runtime persona lives in a fenced block inside underwriter-system-prompt.md
@@ -19,7 +19,8 @@ export const projectDir = join(workingDir, '..');
  * keeping a second copy of the prompt in code.
  */
 export function loadSystemPrompt() {
-  const md = readFileSync(join(workingDir, 'underwriter-system-prompt.md'), 'utf8');
+  // Normalise line endings: a Windows checkout with core.autocrlf=true has CRLF here.
+  const md = readFileSync(join(workingDir, 'underwriter-system-prompt.md'), 'utf8').replace(/\r\n/g, '\n');
   const match = md.match(/```[a-zA-Z]*\n([\s\S]*?)```/);
   if (!match) {
     throw new Error(
@@ -46,12 +47,25 @@ export function loadMemoSections() {
   return JSON.parse(readFileSync(join(workingDir, 'config', 'memo-sections.json'), 'utf8'));
 }
 
+const CORE_PATH = join(workingDir, 'n8n', 'lib', 'extraction-core.js');
+const DRAFTING_CORE_PATH = join(workingDir, 'n8n', 'lib', 'drafting-core.js');
+
 export function coreText() {
-  return readFileSync(join(workingDir, 'n8n', 'lib', 'extraction-core.js'), 'utf8');
+  return readFileSync(CORE_PATH, 'utf8');
 }
 
 export function draftingCoreText() {
-  return readFileSync(join(workingDir, 'n8n', 'lib', 'drafting-core.js'), 'utf8');
+  return readFileSync(DRAFTING_CORE_PATH, 'utf8');
+}
+
+/*
+ * Compiles a core's text as a function body, the way n8n runs a Code node.
+ * vm.compileFunction (rather than `new Function`) adds no wrapper text and
+ * records the real file name, so stack traces and coverage (c8) point at
+ * n8n/lib/*.js lines. The export list is appended after the file's own text.
+ */
+function compileCore(text, filename, params, exportsText) {
+  return compileFunction(text + exportsText, params, { filename });
 }
 
 const EXPORTS =
@@ -62,9 +76,9 @@ const EXPORTS =
 
 const DRAFTING_EXPORTS =
   '\nreturn { buildNarrativeRequestBody, parseNarrativeResponse, buildGroqNarrativeRequestBody,' +
-  ' parseGroqNarrativeResponse, factCheckNarrative, mergeNarrative,' +
-  ' buildMemoPlaceholders, buildGoogleDocsReplaceActions, buildDocsApiBatchUpdateRequests, buildSheetRow, renderTemplateLocally,' +
-  ' NARRATIVE_MODEL, GROQ_NARRATIVE_MODEL, MAX_GUARANTOR_SLOTS, NOT_FOUND, PLACEHOLDER_SPECS, GUARANTOR_FIELD_SPECS };';
+  ' parseGroqNarrativeResponse, normalizeNarrative, factCheckNarrative, extractFigureTokens, mergeNarrative,' +
+  ' buildMemoPlaceholders, buildDocsApiBatchUpdateRequests, buildSheetRow, renderTemplateLocally,' +
+  ' NARRATIVE_MODEL, GROQ_NARRATIVE_MODEL, GROQ_NARRATIVE_MAX_COMPLETION_TOKENS, MAX_NARRATIVE_BULLETS, MAX_NARRATIVE_TEXT_CHARS, MAX_GUARANTOR_SLOTS, NOT_FOUND, PLACEHOLDER_SPECS, GUARANTOR_FIELD_SPECS };';
 
 /* Optional overrides let selftest.mjs exercise alternate configs. */
 export function loadCore(overrides = {}) {
@@ -72,12 +86,7 @@ export function loadCore(overrides = {}) {
   const prompt = overrides.systemPrompt ?? loadSystemPrompt();
   const config = overrides.config ?? loadConfig();
 
-  const factory = new Function(
-    'LOAN_SCHEMA',
-    'UNDERWRITER_SYSTEM_PROMPT',
-    'UNDERWRITING_CONFIG',
-    coreText() + EXPORTS,
-  );
+  const factory = compileCore(coreText(), CORE_PATH, ['LOAN_SCHEMA', 'UNDERWRITER_SYSTEM_PROMPT', 'UNDERWRITING_CONFIG'], EXPORTS);
   return factory(schema, prompt, config);
 }
 
@@ -87,10 +96,6 @@ export function loadDraftingCore(overrides = {}) {
   const schema = overrides.schema ?? loadSchema();
   const prompt = overrides.systemPrompt ?? loadSystemPrompt();
 
-  const factory = new Function(
-    'LOAN_SCHEMA',
-    'UNDERWRITER_SYSTEM_PROMPT',
-    draftingCoreText() + DRAFTING_EXPORTS,
-  );
+  const factory = compileCore(draftingCoreText(), DRAFTING_CORE_PATH, ['LOAN_SCHEMA', 'UNDERWRITER_SYSTEM_PROMPT'], DRAFTING_EXPORTS);
   return factory(schema, prompt);
 }

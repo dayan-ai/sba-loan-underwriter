@@ -9,11 +9,19 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node scripts/selftest.mjs && node scripts/selftest-review.mjs && node scripts/selftest-uploads.mjs && node scripts/selftest-rls.mjs && node scripts/demo-review.mjs --check",
+    "test": "node scripts/selftest.mjs && node scripts/selftest-review.mjs && node scripts/selftest-uploads.mjs && node scripts/selftest-rls.mjs && node scripts/demo-review.mjs --check && node scripts/eval-guardrails.mjs --check && node scripts/build-demo-data.mjs --check && node n8n/build-workflow.mjs --check",
+    "eval": "node scripts/eval-guardrails.mjs",
+    "check:workflow": "node n8n/build-workflow.mjs --check",
+    "test:all": "npm test && npm run test:server",
+    "coverage": "c8 npm run test:all",
+    "typecheck": "tsc -p tsconfig.json",
     "test:server": "node scripts/selftest-server.mjs",
     "demo": "node scripts/demo-review.mjs"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.6.3"
+    "@electric-sql/pglite": "0.6.3",
+    "@types/node": "22.20.8",
+    "c8": "12.0.0",
+    "typescript": "7.0.2"
   }
 }

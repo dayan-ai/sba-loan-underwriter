@@ -23,7 +23,20 @@ process.env.SUPABASE_PUBLIC_URL = MOCK;
 process.env.SUPABASE_ANON_KEY = MOCK_ANON_KEY;
 process.env.N8N_WEBHOOK_URL = MOCK + '/webhook/loan-job';
 process.env.N8N_WEBHOOK_SECRET = MOCK_WEBHOOK_SECRET;
-process.env.UPLOAD_TICKET_SECRET = 'selftest-ticket-secret-not-real';
+process.env.UPLOAD_TICKET_SECRET = 'selftest-ticket-secret-not-real-not-real';
+process.env.LOG_LEVEL = 'info';
+
+// Structured log lines (one JSON object each) are captured for assertions
+// instead of printed; everything else passes through.
+const logLines = [];
+for (const stream of [process.stdout, process.stderr]) {
+  const write = stream.write.bind(stream);
+  stream.write = (chunk, ...rest) => {
+    const text = String(chunk);
+    if (text.startsWith('{"ts":')) { logLines.push(JSON.parse(text)); return true; }
+    return write(chunk, ...rest);
+  };
+}
 process.env.ALLOWED_ORIGIN = APP_ORIGIN;
 delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -155,6 +168,53 @@ await t('full job over HTTP: upload, create, poll to done, and the PDF downloads
   assert.equal(pdfRes.headers.get('content-type'), 'application/pdf');
   assert.match(pdfRes.headers.get('content-disposition'), /^attachment; filename="credit-memo-/);
   assert.equal(Buffer.from(await pdfRes.arrayBuffer()).toString('latin1'), '%PDF-1.4\nmock credit memo\n');
+
+  // SBA-M8: a review submission writes an audit line with pseudonymous ids only.
+  const review = await api('POST', '/api/jobs/' + jobId + '/review', { cookie, json: {
+    outcome: 'changes_requested', notes: 'Confirm the months covered.', packet_fingerprint: job.review_packet.fingerprint } });
+  assert.equal(review.status, 200);
+  const audit = logLines.find((l) => l.event === 'review_submitted' && l.request_id === review.headers.get('x-request-id'));
+  assert.ok(audit, 'review_submitted log line with the request id');
+  assert.equal(audit.job_id, jobId);
+  assert.equal(audit.outcome, 'changes_requested');
+  assert.match(audit.reviewer, /^[0-9a-f]{16}$/, 'reviewer is a pseudonym');
+  const auditText = JSON.stringify(audit);
+  assert.ok(!auditText.includes(DEMO.alice.id) && !auditText.includes('Confirm the months'), 'no raw user id, no notes');
+});
+
+await t('every response carries an X-Request-Id and one JSON access-log line, without bodies, cookies or emails (SBA-M8)', async () => {
+  const login = await api('POST', '/api/login', { json: { email: DEMO.alice.email, password: DEMO.alice.password } });
+  const id = login.headers.get('x-request-id');
+  assert.match(id, /^[0-9a-f-]{36}$/);
+  const line = logLines.find((l) => l.event === 'http_request' && l.request_id === id);
+  assert.ok(line, 'access log line for the request');
+  assert.equal(line.method, 'POST');
+  assert.equal(line.path, '/api/login');
+  assert.equal(line.status, 200);
+  assert.equal(typeof line.latency_ms, 'number');
+  assert.ok(line.ts && !Number.isNaN(Date.parse(line.ts)));
+  const text = JSON.stringify(line);
+  for (const secret of [DEMO.alice.password, DEMO.alice.email, 'sb-access-token']) assert.ok(!text.includes(secret), 'log leaks ' + secret);
+
+  const me = await api('GET', '/api/me', { cookie: cookieHeader(login) });
+  const meLine = logLines.find((l) => l.event === 'http_request' && l.request_id === me.headers.get('x-request-id'));
+  assert.match(meLine.user, /^[0-9a-f]{16}$/, 'signed-in user appears only as a pseudonym');
+  assert.ok(!JSON.stringify(meLine).includes(DEMO.alice.id));
+
+  const kept = await fetch(BASE + '/healthz', { headers: { 'x-request-id': 'trace-abc12345' } });
+  assert.equal(kept.headers.get('x-request-id'), 'trace-abc12345', 'a safe incoming id is kept');
+  const replaced = await fetch(BASE + '/healthz', { headers: { 'x-request-id': 'bad id {"x":1} injected' } });
+  assert.match(replaced.headers.get('x-request-id'), /^[0-9a-f-]{36}$/, 'an unsafe incoming id is replaced');
+});
+
+await t('secret() refuses placeholders and short HMAC keys (SBA-L9)', async () => {
+  const { secret } = await import('./lib/env.mjs');
+  const attempt = (value, opts) => { process.env.SELFTEST_SECRET = value; try { return secret('SELFTEST_SECRET', opts); } catch (e) { return e.message; } finally { delete process.env.SELFTEST_SECRET; } };
+  assert.match(attempt('REPLACE_ME'), /placeholder/);
+  assert.match(attempt('changeme'), /placeholder/);
+  assert.match(attempt('short-key', { minLength: 32 }), /too short/);
+  assert.ok(!attempt('short-key', { minLength: 32 }).includes('short-key'), 'the value is never echoed');
+  assert.equal(attempt('a'.repeat(32), { minLength: 32 }), 'a'.repeat(32));
 });
 
 await t("an unknown /api route is the handler's own JSON 404", async () => {

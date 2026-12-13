@@ -30,6 +30,7 @@ process.env.N8N_WEBHOOK_SECRET = MOCK_WEBHOOK_SECRET;
 process.env.UPLOAD_TICKET_SECRET = 'selftest-ticket-secret-not-real';
 delete process.env.SUPABASE_SERVICE_ROLE_KEY; // the Lambda must work without it
 delete process.env.SUPABASE_PUBLIC_URL; // set per-test where it matters
+process.env.LOG_LEVEL = 'silent'; // structured logs are asserted in selftest-server.mjs
 
 // Dynamic import, after the env is set: index.mjs reads its config at module load.
 const INDEX_PATH = new URL('../frontend/index.mjs', import.meta.url);
@@ -343,7 +344,7 @@ await t('bad manifests are rejected before Storage is touched', async () => {
     [[{ filename: 'a.pdf', size: 0 }], /is empty/],
     [[{ filename: 'a.pdf', size: 1.5 }], /needs \{ filename, size \}/],
     [[{ size: 10 }], /needs \{ filename, size \}/],
-    [[{ filename: 'big.pdf', size: 26 * MiB }], /limit is 25\.0 MB per file/],
+    [[{ filename: 'big.pdf', size: 23 * MiB }], /limit is 22\.0 MB per file/],
     [[{ filename: 'a.pdf', size: 12 * MiB }, { filename: 'b.pdf', size: 12 * MiB }], /total 24\.0 MB.*22\.0 MB/],
   ];
   for (const [files, re] of cases) {
@@ -512,10 +513,12 @@ await t('webhook failure marks the row error (not left at uploaded) and returns 
   await putFile(out.uploads[0].url, pdf(5000));
   const r = await b.call('POST', '/api/jobs', { body: { ticket: out.ticket } });
   assert.equal(r.status, 502);
-  assert.match(r.body.error, /Could not start processing: HTTP 500/);
+  assert.match(r.body.error, /Could not start processing\. Please try again\. \(reference /);
+  assert.ok(!/HTTP 500|webhook/i.test(r.body.error), 'upstream details stay in the server log (SBA-L4): ' + r.body.error);
   const g = await b.call('GET', '/api/jobs/' + decodeTicket(out.ticket).jobId);
   assert.equal(g.body.status, 'error');
   assert.match(g.body.error_message, /Could not start processing/);
+  assert.ok(!/HTTP 500/.test(g.body.error_message), 'the stored message is generic too');
 });
 
 await t('webhook failure never clobbers a job n8n already picked up', async () => {
@@ -548,7 +551,8 @@ await t('Storage failures surface as 502 and issue no ticket', async () => {
   const b = browser(); await b.signIn(DEMO.alice);
   let r = await b.call('POST', '/api/uploads', { body: { files: [{ filename: 'a.pdf', size: 10 }] } });
   assert.equal(r.status, 502);
-  assert.match(r.body.error, /Could not prepare the upload/);
+  assert.match(r.body.error, /^Could not prepare the upload\. Please try again\. \(reference [^)]+\)$/, 'generic message with a reference only (SBA-L4)');
+  assert.ok(r.body.request_id);
   assert.ok(!r.body.ticket);
   await mock('/__mock/config', 'POST', { failSign: false });
   const out = await issue(b, [{ filename: 'a.pdf', size: 10 }]);
@@ -557,6 +561,55 @@ await t('Storage failures surface as 502 and issue no ticket', async () => {
   assert.equal(r.status, 502);
   assert.match(r.body.error, /Could not verify/);
   assert.equal((await mock('/__mock/state')).jobs.length, 0);
+});
+
+await t('a file that is not a PDF (by content) blocks the job, whatever its name (SBA-L6)', async () => {
+  const b = browser(); await b.signIn(DEMO.alice);
+  const out = await issue(b, [{ filename: 'a.pdf', size: 3000 }]);
+  const zip = Buffer.concat([Buffer.from('PK\u0003\u0004'), Buffer.alloc(2996, 0x20)]);
+  assert.equal((await putFile(out.uploads[0].url, zip)).status, 200);
+  const r = await b.call('POST', '/api/jobs', { body: { ticket: out.ticket } });
+  assert.equal(r.status, 400);
+  assert.match(r.body.error, /a\.pdf is not a PDF file/);
+  const st = await mock('/__mock/state');
+  assert.equal(st.jobs.length, 0);
+  assert.deepEqual(st.webhookCalls, []);
+});
+
+await t('a file whose size Storage does not report fails closed (SBA-L6)', async () => {
+  const b = browser(); await b.signIn(DEMO.alice);
+  const out = await issue(b, [{ filename: 'a.pdf', size: 3000 }]);
+  await putFile(out.uploads[0].url, pdf(3000));
+  await mock('/__mock/config', 'POST', { omitListSize: true });
+  const r = await b.call('POST', '/api/jobs', { body: { ticket: out.ticket } });
+  assert.equal(r.status, 400);
+  assert.match(r.body.error, /could not be verified/);
+  assert.equal((await mock('/__mock/state')).jobs.length, 0);
+});
+
+await t('a job left at extracting/drafting past JOB_STALL_MINUTES is reported as stalled, without changing it (SBA-M5)', async () => {
+  await mock('/__mock/config', 'POST', { pipelineScale: 1 });
+  const b = browser(); await b.signIn(DEMO.alice);
+  const { jobId } = await fullJob(b, [{ filename: 'a.pdf', size: 3000 }]);
+  const first = await b.call('GET', '/api/jobs/' + jobId);
+  assert.equal(first.body.stalled, false, 'a fresh job is not stalled');
+  assert.equal(first.body.stalled_after_minutes, 45, 'default threshold');
+  process.env.JOB_STALL_MINUTES = '0.002'; // 120 ms
+  try {
+    const { handler: quick } = await import(INDEX_PATH.href + '?stall');
+    const q = browser(quick); await q.signIn(DEMO.alice);
+    let g;
+    for (let i = 0; i < 40; i++) { g = await q.call('GET', '/api/jobs/' + jobId); if (g.body.status === 'extracting') break; await sleep(50); }
+    assert.equal(g.body.status, 'extracting');
+    await sleep(200);
+    g = await q.call('GET', '/api/jobs/' + jobId);
+    assert.equal(g.body.stalled, true, 'extracting longer than the threshold');
+    assert.equal(g.body.status, 'extracting', 'reporting only: the status is unchanged');
+    const done = await waitDone(q, jobId);
+    assert.equal(done.body.stalled, false, 'a finished job is never stalled');
+  } finally {
+    delete process.env.JOB_STALL_MINUTES;
+  }
 });
 
 await t('a pre-presign client (base64 body) is told to refresh, and nothing is stored', async () => {
@@ -653,10 +706,15 @@ await t('a credit decision is not a review outcome', async () => {
 
 await t('requesting changes needs a reason but no acknowledgements', async () => {
   const alice = browser(); await alice.signIn(DEMO.alice);
-  const { jobId } = await finishedJob(alice);
-  assert.equal((await alice.call('POST', `/api/jobs/${jobId}/review`, { body: { outcome: 'changes_requested', notes: 'no' } })).status, 400);
-  const ok = await alice.call('POST', `/api/jobs/${jobId}/review`, { body: { outcome: 'changes_requested', notes: 'Confirm months covered in the 2025 return.' } });
+  const { jobId, packet } = await finishedJob(alice);
+  const fp = packet.fingerprint;
+  assert.equal((await alice.call('POST', `/api/jobs/${jobId}/review`, { body: { outcome: 'changes_requested', notes: 'no', packet_fingerprint: fp } })).status, 400);
+  const noFp = await alice.call('POST', `/api/jobs/${jobId}/review`, { body: { outcome: 'changes_requested', notes: 'Confirm months covered in the 2025 return.' } });
+  assert.equal(noFp.status, 400, 'the packet fingerprint is required');
+  assert.match(noFp.body.error, /packet_fingerprint is required/);
+  const ok = await alice.call('POST', `/api/jobs/${jobId}/review`, { body: { outcome: 'changes_requested', notes: 'Confirm months covered in the 2025 return.', packet_fingerprint: fp } });
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.match((await mock('/__mock/state')).reviews[0].packet_fingerprint, /^[0-9a-f]{64}$/, 'a SHA-256 fingerprint is stored');
 });
 
 await t("another bank cannot review a job, or see that it exists", async () => {

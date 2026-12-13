@@ -71,11 +71,78 @@ check('no blockers on the clean synthetic case', packet.review_requirements.can_
 check('fingerprint is stable for the same memo', buildReviewPacket(clone(base), { config }).fingerprint === packet.fingerprint, '');
 const moved = clone(base); moved.loan_summary.loan_amount_requested = 1200000;
 check('fingerprint changes when a figure changes', buildReviewPacket(moved, { config }).fingerprint !== packet.fingerprint, '');
+// SBA-M3 regression (audit probe E13): the fingerprint binds the whole draft.
+check('fingerprint is a SHA-256 hex digest', /^[0-9a-f]{64}$/.test(packet.fingerprint), packet.fingerprint);
+const rewritten = clone(base); rewritten.narrative_support.strengths[0] = 'A different claim about the borrower.';
+check('fingerprint changes when the narrative is rewritten', buildReviewPacket(rewritten, { config }).fingerprint !== packet.fingerprint, '');
+const renamed = clone(base); renamed.loan_summary.borrower_legal_name = 'Another Borrower, LLC';
+check('fingerprint changes when the borrower name changes', buildReviewPacket(renamed, { config }).fingerprint !== packet.fingerprint, '');
+const reordered = Object.fromEntries(Object.entries(clone(base)).reverse());
+check('fingerprint ignores object key order (canonical JSON)', buildReviewPacket(reordered, { config }).fingerprint === packet.fingerprint, '');
 let threw = '';
 try { buildReviewPacket(null); } catch (e) { threw = e.message; }
 check('a missing memo is rejected with a clear error', threw.includes('expected the draft memo object'), threw);
 const noConfig = buildReviewPacket(clone(base));
 check('without config, threshold origin is reported as unknown (still flagged)', noConfig.flags.some((f) => f.id === 'threshold:dscr_minimum_required' && /not recorded/.test(f.message)), '');
+
+// --- SBA-H2: a model-stated annual debt service (audit probe E12) ---------------
+{
+  const stated = clone(base);
+  stated.financial_analysis = { ...stated.financial_analysis, monthly_debt_payment_total: null, annual_debt_service: 200000, ebitda_before_distributions: 640000, ebitda_after_distributions: 460000, dscr: 2.3, dscr_before_distributions: 3.2 };
+  const p = buildReviewPacket(stated, { config });
+  const e = (id) => p.evidence.find((x) => x.id === id);
+  const ads = e('financial_analysis.annual_debt_service');
+  check('a stated annual debt service is labelled extracted, not computed', ads.provenance === 'extracted', ads.provenance);
+  check('…with integrity stated_not_recomputable', ads.integrity === 'stated_not_recomputable', ads.integrity);
+  check('…and a review reason saying why', ads.needs_review && ads.review_reasons.some((r) => r.includes('stated by the extraction model')), JSON.stringify(ads.review_reasons));
+  check('DSCR rows derived from it carry a needs-review reason', ['financial_analysis.dscr', 'financial_analysis.dscr_before_distributions'].every((id) =>
+    e(id).unverified_inputs.includes('financial_analysis.annual_debt_service') && e(id).review_reasons.some((r) => r.includes('stated by the model'))), '');
+  check('the ratio arithmetic itself is still verified', e('financial_analysis.dscr').integrity === 'consistent', e('financial_analysis.dscr').integrity);
+  const f = p.flags.find((x) => x.id === 'integrity:financial_analysis.annual_debt_service');
+  check('a warning flag integrity:<id> is raised and must be acknowledged', f && f.severity === 'warning' && p.review_requirements.required_acknowledgements.includes(f.id), JSON.stringify(f));
+  const obs = p.threshold_observations.filter((o) => o.metric.includes('dscr')).map((o) => o.observation).join(' ');
+  check('no DSCR threshold comparison is shown for it', !/above|below|equal to/.test(obs) && obs.includes('could not be recomputed'), obs);
+  check('uncertainty names the stated figure', p.uncertainty.reasons.some((r) => r.includes('stated by the model')), JSON.stringify(p.uncertainty.reasons));
+  check('a computed debt service (cypress-ridge) raises no such flag', !packet.flags.some((x) => x.id === 'integrity:financial_analysis.annual_debt_service'), '');
+}
+
+// --- SBA-M4: other income / (expense) sign convention ---------------------------
+{
+  const f = packet.flags.find((x) => x.id === 'normalization:financial_analysis.other_income_expenses');
+  check('a non-zero other income/(expense) raises a warning needing acknowledgement', f && f.severity === 'warning' && f.requires_acknowledgement, JSON.stringify(f));
+  check('…that explains the sign convention and asks whether it recurs', f && /positive adds to cash/.test(f.message) && /recurring/.test(f.message) && f.message.includes('-$15,000'), f && f.message);
+  const zero = clone(base); zero.financial_analysis = { ...zero.financial_analysis, other_income_expenses: 0, ebitda_before_distributions: 655000, ebitda_after_distributions: 475000, dscr: 0.9896, dscr_before_distributions: 1.3646 };
+  check('zero or missing other income/(expense) raises none', !buildReviewPacket(zero, { config }).flags.some((x) => x.category === 'cash_flow_normalization'), '');
+}
+
+// --- SBA-M1 / SBA-H3: pipeline diagnostics reach the reviewer -------------------
+{
+  const diag = clone(base);
+  diag._pipeline = { validation: {
+    schema_issues: [
+      { path: 'guarantors.0.net_worth', severity: 'warning', message: 'guarantors.0.net_worth: expected number or null, got object' },
+      { path: 'financial_analysis', severity: 'blocker', message: 'financial_analysis: expected object, got string (required field)' },
+    ],
+    coercions: [{ path: 'financial_analysis.net_income', original: '$1.2M', value: null, action: 'nulled', message: 'financial_analysis.net_income: expected a plain number, got "$1.2M" -- set to null' }],
+    warnings: [{ code: 'max_tokens', message: 'Response hit max_tokens (16000)' }],
+  } };
+  diag._narrative_issues = [{ code: 'normalized', message: 'strengths.0: an object was dropped (expected text)' }, { code: 'truncated', message: 'The narrative response was cut off.' }];
+  const p = buildReviewPacket(diag, { config });
+  const f = (id) => p.flags.find((x) => x.id === id);
+  check('an optional-field schema issue becomes a warning flag', f('schema:guarantors.0.net_worth') && f('schema:guarantors.0.net_worth').severity === 'warning', '');
+  check('a required-section type error becomes a blocker', f('schema:financial_analysis') && f('schema:financial_analysis').severity === 'blocker', '');
+  check('a coercion becomes a warning flag', f('coercion:financial_analysis.net_income') && f('coercion:financial_analysis.net_income').requires_acknowledgement, '');
+  check('extraction truncation (max_tokens) is a blocker', f('truncation:extraction') && f('truncation:extraction').severity === 'blocker', '');
+  check('narrative truncation is a blocker', f('truncation:narrative') && f('truncation:narrative').severity === 'blocker', '');
+  check('a narrative normalisation issue is a warning', f('narrative-normalization:0') && f('narrative-normalization:0').severity === 'warning', '');
+  check('blockers stop acceptance', p.review_requirements.can_accept_draft === false && p.review_requirements.blockers.length === 3, JSON.stringify(p.review_requirements.blockers));
+  check('uncertainty names the cut-off response', p.uncertainty.reasons.includes('a model response was cut off'), JSON.stringify(p.uncertainty.reasons));
+  const legacy = clone(base);
+  legacy._pipeline = { validation: { schema_issues: ['missing required key: collateral'], coercions: ['x: coerced "1" -> 1'], warnings: ['Response hit max_tokens (16000) — the extracted object may be truncated.'] } };
+  const lp = buildReviewPacket(legacy, { config });
+  check('older drafts with string diagnostics are still flagged', ['schema:0', 'coercion:0', 'truncation:extraction'].every((id) => lp.flags.some((x) => x.id === id)), JSON.stringify(lp.flags.map((x) => x.id)));
+  check('flag ids stay unique', new Set(p.flags.map((x) => x.id)).size === p.flags.length, '');
+}
 
 // --- integrity ------------------------------------------------------------------
 console.log('\nintegrity — stored figures are recomputed, not trusted');
@@ -147,7 +214,8 @@ check('acknowledgements are stored sorted and de-duplicated', ok.record && JSON.
 check('control characters are stripped from notes', ok.record && ok.record.notes === 'Checked against PFS.', JSON.stringify(ok.record && ok.record.notes));
 check('unknown flag ids are refused', !submit({ outcome: 'changes_requested', acknowledged_flags: ['made-up'], notes: 'Please fix the DSCR inputs.' }).ok, '');
 check('requesting changes needs an explanation', !submit({ outcome: 'changes_requested', notes: 'no' }).ok, '');
-check('requesting changes with an explanation needs no acknowledgements', submit({ outcome: 'changes_requested', notes: 'Months covered must be confirmed.' }).ok, '');
+check('requesting changes with an explanation needs no acknowledgements', submit({ outcome: 'changes_requested', notes: 'Months covered must be confirmed.', packet_fingerprint: packet.fingerprint }).ok, '');
+check('a submission without the packet fingerprint is refused (SBA-M3)', submit({ outcome: 'changes_requested', notes: 'Months covered must be confirmed.' }).errors.some((e) => e.includes('packet_fingerprint is required')), '');
 check('rejecting the draft needs an explanation', !submit({ outcome: 'draft_rejected' }).ok, '');
 check('overlong notes are refused', !submit({ outcome: 'draft_rejected', notes: 'x'.repeat(MAX_REVIEW_NOTES + 1) }).ok, '');
 check('a stale fingerprint is refused', submit({ outcome: 'changes_requested', notes: 'Months covered must be confirmed.', packet_fingerprint: 'deadbeef' }).errors.some((e) => e.includes('changed since you opened it')), '');

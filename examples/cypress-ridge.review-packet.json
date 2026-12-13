@@ -1,5 +1,5 @@
 {
-  "packet_version": 1,
+  "packet_version": 2,
   "status": "draft_pending_human_review",
   "automated_credit_decision": null,
   "notice": "AI-assisted DRAFT for review by a qualified human underwriter. This system does not approve, deny, or recommend credit decisions, and it makes no claim that a file meets SBA program or regulatory requirements.",
@@ -268,6 +268,7 @@
       ],
       "recomputed_value": 640000,
       "integrity": "consistent",
+      "unverified_inputs": [],
       "needs_review": true,
       "review_reasons": [
         "input needs review: financial_analysis.other_income_expenses"
@@ -292,6 +293,7 @@
       ],
       "recomputed_value": 460000,
       "integrity": "consistent",
+      "unverified_inputs": [],
       "needs_review": true,
       "review_reasons": [
         "input needs review: financial_analysis.ebitda_before_distributions"
@@ -316,6 +318,7 @@
       ],
       "recomputed_value": 480000,
       "integrity": "consistent",
+      "unverified_inputs": [],
       "needs_review": true,
       "review_reasons": [
         "input needs review: financial_analysis.number_of_months",
@@ -341,6 +344,7 @@
       ],
       "recomputed_value": 1.3333,
       "integrity": "consistent",
+      "unverified_inputs": [],
       "needs_review": true,
       "review_reasons": [
         "input needs review: financial_analysis.ebitda_before_distributions",
@@ -366,6 +370,7 @@
       ],
       "recomputed_value": 0.9583,
       "integrity": "consistent",
+      "unverified_inputs": [],
       "needs_review": true,
       "review_reasons": [
         "input needs review: financial_analysis.ebitda_after_distributions",
@@ -395,6 +400,7 @@
       ],
       "recomputed_value": 72.5,
       "integrity": "consistent",
+      "unverified_inputs": [],
       "needs_review": false,
       "review_reasons": []
     },
@@ -616,6 +622,13 @@
       "requires_acknowledgement": true
     },
     {
+      "id": "normalization:financial_analysis.other_income_expenses",
+      "severity": "warning",
+      "category": "cash_flow_normalization",
+      "message": "Other income / (expense) of -$15,000 is added to EBITDA as extracted (sign convention: positive adds to cash available for debt service, negative reduces it). Confirm the sign, that the item is not already inside net income, and whether it is recurring: a one-time gain should not raise recurring cash flow, and a non-recurring expense is commonly added back.",
+      "requires_acknowledgement": true
+    },
+    {
       "id": "confidence:overall",
       "severity": "info",
       "category": "model_confidence",
@@ -696,6 +709,7 @@
   "review_requirements": {
     "required_acknowledgements": [
       "threshold:dscr_minimum_required",
+      "normalization:financial_analysis.other_income_expenses",
       "field:financial_analysis.number_of_months",
       "field:financial_analysis.other_income_expenses",
       "field:collateral.max_ltv_allowed_pct",
@@ -714,5 +728,5 @@
       "draft_rejected"
     ]
   },
-  "fingerprint": "c31212ab"
+  "fingerprint": "8a1fc3f04fc00f381c9ed6bc9b52acfdd33649b3050ecd81f0caf2688580a747"
 }

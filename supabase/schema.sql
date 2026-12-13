@@ -175,9 +175,18 @@ create table if not exists loan_job_reviews (
   notes text check (notes is null or char_length(notes) <= 4000),
   acknowledged_flags jsonb not null default '[]'::jsonb
     check (jsonb_typeof(acknowledged_flags) = 'array' and jsonb_array_length(acknowledged_flags) <= 500),
-  packet_fingerprint text not null check (packet_fingerprint ~ '^[0-9a-f]{8}$'),
+  -- 64 hex = SHA-256 of the canonical draft (current); 8 hex = the earlier
+  -- FNV-1a fingerprint, kept valid so reviews recorded before the change load.
+  packet_fingerprint text not null check (packet_fingerprint ~ '^([0-9a-f]{8}|[0-9a-f]{64})$'),
   created_at timestamptz not null default now()
 );
+
+-- Upgrade path for projects created with the 8-hex-only check. Re-runnable:
+-- drops and re-creates the same named constraint, which every existing row
+-- (8 hex) satisfies.
+alter table loan_job_reviews drop constraint if exists loan_job_reviews_packet_fingerprint_check;
+alter table loan_job_reviews add constraint loan_job_reviews_packet_fingerprint_check
+  check (packet_fingerprint ~ '^([0-9a-f]{8}|[0-9a-f]{64})$');
 
 create index if not exists loan_job_reviews_job_created_idx on loan_job_reviews (job_id, created_at desc);
 
@@ -371,14 +380,15 @@ on conflict (id) do nothing;
 -- A public bucket serves its files without any policy at all. Keep it private
 -- even if someone flipped it.
 update storage.buckets set public = false where id = 'loan-documents' and public;
--- Defense in depth: Storage itself accepts only PDFs, up to the API's per-file
--- cap (frontend/index.mjs MAX_FILE_BYTES, 25 MiB). The API checks names and
--- sizes before issuing upload URLs; the pipeline checks the %PDF header before
+-- Defense in depth: Storage itself accepts only the PDF content type, up to the
+-- API's per-file cap (frontend/index.mjs MAX_FILE_BYTES = the 22 MiB per-job
+-- cap). The API checks names and sizes before issuing upload URLs and the
+-- %PDF- header before creating a job; the pipeline checks it again before
 -- any model call.
 update storage.buckets
-set allowed_mime_types = array['application/pdf'], file_size_limit = 26214400
+set allowed_mime_types = array['application/pdf'], file_size_limit = 23068672
 where id = 'loan-documents'
-  and (allowed_mime_types is distinct from array['application/pdf'] or file_size_limit is distinct from 26214400);
+  and (allowed_mime_types is distinct from array['application/pdf'] or file_size_limit is distinct from 23068672);
 
 -- Read: anything in your own organization's folder (inputs and outputs).
 drop policy if exists loan_documents_select_own_org on storage.objects;

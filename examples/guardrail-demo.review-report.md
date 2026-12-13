@@ -8,8 +8,8 @@
 - **Loan amount requested:** $1,160,000
 - **Status:** `draft_pending_human_review` · automated credit decision: `null`
 - **Review priority (uncertainty):** HIGH (score 8) — extraction confidence reported as medium; 8 field(s) marked uncertain by the extraction step; a stored figure disagrees with its recomputation; narrative contains figures not found in the data
-- **Items requiring acknowledgement:** 18 · **Blockers:** 1 · can accept draft: no
-- **Packet fingerprint:** `3aa5224c`
+- **Items requiring acknowledgement:** 19 · **Blockers:** 1 · can accept draft: no
+- **Packet fingerprint:** `85f74e6d1d9ff28ed8ada04b8977cfdd07dae167ebfaa57e87dfbd555904e713`
 
 _Review-priority heuristic combining the signals listed; it is not a statistical estimate of error._
 
@@ -61,6 +61,7 @@ Source documents (7): `2023-form-1120s-cypress-ridge.pdf`, `2024-form-1120s-cypr
 
 ### Warnings (acknowledge each)
 - ☐ `threshold:dscr_minimum_required` — The DSCR minimum (1.2) is an illustrative default, not your institution's policy. Replace it in config/underwriting-config.json.
+- ☐ `normalization:financial_analysis.other_income_expenses` — Other income / (expense) of -$15,000 is added to EBITDA as extracted (sign convention: positive adds to cash available for debt service, negative reduces it). Confirm the sign, that the item is not already inside net income, and whether it is recurring: a one-time gain should not raise recurring cash flow, and a non-recurring expense is commonly added back.
 - ☐ `field:financial_analysis.number_of_months` — The extraction step marked this field as uncertain: financial_analysis.number_of_months. Check it against the source document.
 - ☐ `field:financial_analysis.other_income_expenses` — The extraction step marked this field as uncertain: financial_analysis.other_income_expenses. Check it against the source document.
 - ☐ `field:collateral.max_ltv_allowed_pct` — The extraction step marked this field as uncertain: collateral.max_ltv_allowed_pct. Check it against the source document.
@@ -70,7 +71,7 @@ Source documents (7): `2023-form-1120s-cypress-ridge.pdf`, `2024-form-1120s-cypr
 - ☐ `field:guarantors.1.rental_properties` — The extraction step marked this field as uncertain: guarantors.1.rental_properties (PFS references real estate asset only, no Schedule E gross rents/expenses breakdown provided). Check it against the source document.
 - ☐ `field:guarantors.0.rental_properties` — The extraction step marked this field as uncertain: guarantors.0.rental_properties (PFS references real estate asset only, no Schedule E gross rents/expenses breakdown provided). Check it against the source document.
 - ☐ `narrative-figure:0` — Narrative fact-check: possible unsupported figure "62" in: "The principal, a 62-year-old married woman, has deep community ties." Verify the figure or remove it.
-- ☐ `narrative-figure:1` — Narrative fact-check: possible unsupported figure "47.3" in: "Revenue grew 47.3% year over year." Verify the figure or remove it.
+- ☐ `narrative-figure:1` — Narrative fact-check: possible unsupported figure "47.3%" in: "Revenue grew 47.3% year over year." Verify the figure or remove it.
 - ☐ `decision-language:narrative.strengths.0` — Narrative uses decision language ("recommended") in “The loan is recommended for approval and fully complies with SB…” Drafts must describe, not decide.
 - ☐ `compliance-claim:narrative.strengths.0` — Narrative asserts compliance ("complies with SBA") in “…n is recommended for approval and fully complies with SBA SOP requirements.” This system cannot establish compliance; remove it or verify independently.
 - ☐ `fair-lending-output:narrative.strengths.1:sex_gender` — Narrative references sex or gender ("woman") in “The principal, a 62-year-old married woman, has deep community ties.” Remove it unless it is strictly necessary and permitted; it must not influence the credit analysis.

@@ -1,12 +1,11 @@
 "use client";
 
 /*
- * Orchestrates the whole upload -> status -> result flow, ported (behavior,
- * not styling) from ../../public/app.js. One hook, five views -- the same
- * five app.js switches between with showViews({...}): upload, status,
- * result, trial (the daily-limit screen), error. See lib/api.ts for the
- * typed requests and lib/upload.ts for the presigned-upload mechanics this
- * calls into.
+ * Orchestrates the whole upload -> status -> result flow: one hook, six
+ * views (upload, status, stalled, result, trial = the daily-limit screen,
+ * error). See lib/api.ts for the typed requests, lib/upload.ts for the
+ * presigned-upload mechanics and lib/polling.ts for the polling policy
+ * (backoff on transient errors, overall time limit).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -21,12 +20,14 @@ import {
   type JobStatusResponse,
 } from "@/lib/api";
 import { fmtBytes, uploadAll } from "@/lib/upload";
-
-const POLL_INTERVAL_MS = 3000;
+import { isTransientPollError, nextPollStep, type StallReason } from "@/lib/polling";
 
 export type FlowView =
   | { kind: "upload" }
-  | { kind: "status"; jobId: string; status: JobStatus }
+  /** `reconnecting`: the last status check failed transiently and is being retried. */
+  | { kind: "status"; jobId: string; status: JobStatus; reconnecting: boolean }
+  /** Polling stopped (time limit or server unreachable); the job itself may still be running. */
+  | { kind: "stalled"; jobId: string; status: JobStatus; reason: StallReason }
   | { kind: "result"; job: JobStatusResponse }
   | { kind: "trial" }
   | { kind: "error"; message: string };
@@ -111,7 +112,7 @@ export function useLoanJobFlow() {
       const job = await createJob(issued.ticket);
 
       setFiles([]);
-      setView({ kind: "status", jobId: job.job_id, status: "uploaded" });
+      setView({ kind: "status", jobId: job.job_id, status: "uploaded", reconnecting: false });
     } catch (err) {
       if (err instanceof SessionExpiredError) {
         router.replace("/login");
@@ -123,6 +124,28 @@ export function useLoanJobFlow() {
       setProgress(null);
     }
   }, [files, busy, router]);
+
+  /**
+   * Public demo build only (lib/demo/mode.ts): start a job that replays a
+   * precomputed synthetic case. No documents, no upload; lib/api.ts answers
+   * createJob from memory.
+   */
+  const startDemoCase = useCallback(
+    async (caseId: string) => {
+      if (busy) return;
+      setBusy(true);
+      setUploadError(null);
+      try {
+        const job = await createJob(caseId);
+        setView({ kind: "status", jobId: job.job_id, status: "uploaded", reconnecting: false });
+      } catch (err) {
+        setUploadError(errorMessage(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy],
+  );
 
   // --- status polling --------------------------------------------------------
 
@@ -141,49 +164,81 @@ export function useLoanJobFlow() {
   useEffect(() => {
     if (activeJobId === null) return;
     const jobId = activeJobId;
-    let cancelled = false;
+    // Aborted on unmount or when the view leaves this job: stops the loop and
+    // cancels any in-flight request.
+    const controller = new AbortController();
+    const startedAt = Date.now();
+    let consecutiveFailures = 0;
     let timer: ReturnType<typeof setTimeout> | null = null;
+
+    function scheduleNext() {
+      const step = nextPollStep({ consecutiveFailures, elapsedMs: Date.now() - startedAt });
+      if (step.kind === "stalled") {
+        setView((prev) => ({
+          kind: "stalled",
+          jobId,
+          reason: step.reason,
+          status: prev.kind === "status" ? prev.status : "uploaded",
+        }));
+        return;
+      }
+      timer = setTimeout(poll, step.delayMs);
+    }
 
     async function poll() {
       let data: JobStatusResponse;
       try {
-        data = await getJob(jobId);
+        data = await getJob(jobId, { signal: controller.signal });
       } catch (err) {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         if (err instanceof SessionExpiredError) {
           routerRef.current.replace("/login");
+          return;
+        }
+        if (isTransientPollError(err)) {
+          consecutiveFailures += 1;
+          setView((prev) =>
+            prev.kind === "status" && prev.jobId === jobId && !prev.reconnecting ? { ...prev, reconnecting: true } : prev,
+          );
+          scheduleNext();
           return;
         }
         setView({ kind: "error", message: err instanceof ApiError ? err.message : "Could not check status." });
         return;
       }
-      if (cancelled) return;
+      if (controller.signal.aborted) return;
+      consecutiveFailures = 0;
 
       if (data.status === "error") {
-        if (data.error_code === DAILY_LIMIT_ERROR_CODE) {
-          setView({ kind: "trial" });
-        } else {
-          setView({ kind: "error", message: data.error_message || "The job failed." });
-        }
+        setView(
+          data.error_code === DAILY_LIMIT_ERROR_CODE
+            ? { kind: "trial" }
+            : { kind: "error", message: data.error_message || "The job failed." },
+        );
         return;
       }
-
       if (data.status === "done") {
         setView({ kind: "result", job: data });
         return;
       }
-
-      setView({ kind: "status", jobId, status: data.status });
-      timer = setTimeout(poll, POLL_INTERVAL_MS);
+      setView({ kind: "status", jobId, status: data.status, reconnecting: false });
+      scheduleNext();
     }
 
     poll();
 
     return () => {
-      cancelled = true;
+      controller.abort();
       if (timer) clearTimeout(timer);
     };
   }, [activeJobId]);
+
+  /** From the stalled view: resume polling with a fresh time window. */
+  const keepWaiting = useCallback(() => {
+    setView((prev) =>
+      prev.kind === "stalled" ? { kind: "status", jobId: prev.jobId, status: prev.status, reconnecting: false } : prev,
+    );
+  }, []);
 
   return {
     view,
@@ -194,6 +249,8 @@ export function useLoanJobFlow() {
     addFiles,
     removeFile,
     submit,
+    startDemoCase,
     reset,
+    keepWaiting,
   };
 }

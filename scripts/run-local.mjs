@@ -22,7 +22,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 
-import { loadCore, loadDraftingCore, loadSchema, projectDir, workingDir } from './lib/load-core.mjs';
+import { loadCore, loadDraftingCore, loadSchema, workingDir } from './lib/load-core.mjs';
 import { secret } from './lib/env.mjs';
 
 const schema = loadSchema();
@@ -182,9 +182,9 @@ async function run({ docsDir, dry, draft }) {
 
   const parsed = core.parseAnthropicResponse(apiResponse);
   const coercions = [];
-  core.coerceNumerics(parsed.extracted, schema, '', coercions);
-  const schemaIssues = core.validateAgainstSchema(parsed.extracted);
-  const result = core.computeDerivedFields(parsed.extracted, files);
+  const extracted = core.coerceNumerics(parsed.extracted, schema, '', coercions);
+  const schemaIssues = core.validateAgainstSchema(extracted);
+  const result = core.computeDerivedFields(extracted, files);
 
   const review = result.extraction_meta.fields_needing_review;
   for (const p of ['financial_analysis.dscr', 'collateral.ltv_pct']) {
@@ -211,7 +211,7 @@ async function run({ docsDir, dry, draft }) {
   console.log('borrower:   ' + (result.loan_summary.borrower_legal_name ?? 'null'));
   console.log('amount:     ' + (result.loan_summary.loan_amount_requested ?? 'null'));
   console.log('guarantors: ' + (result.guarantors || []).length);
-  console.log('ebitda=' + (result.financial_analysis.ebitda ?? 'null') +
+  console.log('ebitda_after_distributions=' + (result.financial_analysis.ebitda_after_distributions ?? 'null') +
     ' ads=' + (result.financial_analysis.annual_debt_service ?? 'null') +
     ' dscr=' + (result.financial_analysis.dscr ?? 'null') +
     ' meets_min=' + result.financial_analysis.dscr_meets_minimum);
@@ -222,7 +222,7 @@ async function run({ docsDir, dry, draft }) {
     ' / ' + (result.financial_analysis.ebitda_after_distributions ?? 'null') + ')');
   console.log('confidence: ' + result.extraction_meta.overall_confidence);
   console.log('basis: ' + (result.borrower_financial_basis?.basis ?? 'null'));
-  if (schemaIssues.length) console.log('SCHEMA ISSUES: ' + schemaIssues.join(' | '));
+  if (schemaIssues.length) console.log('SCHEMA ISSUES: ' + schemaIssues.map((i) => i.severity + ' ' + i.message).join(' | '));
   if (coercions.length) console.log('coercions: ' + coercions.length);
   (result.calculation_notes || []).forEach((n) => console.log('note: ' + n));
   console.log('-> ' + outPath);
@@ -245,7 +245,7 @@ async function run({ docsDir, dry, draft }) {
     const narrativeBody = draftingCore.buildGroqNarrativeRequestBody(result);
     const narrativeResponse = await callGroq(narrativeBody, groqApiKey());
     const parsedNarrative = draftingCore.parseGroqNarrativeResponse(narrativeResponse);
-    const merged = draftingCore.mergeNarrative(result, parsedNarrative.narrative);
+    const merged = draftingCore.mergeNarrative(result, parsedNarrative.narrative, parsedNarrative.issues);
 
     console.log('regarding_summary: ' + (merged.narrative_support.regarding_summary ?? 'null'));
     console.log('strengths: ' + merged.narrative_support.strengths.length + '  weaknesses: ' + merged.narrative_support.weaknesses.length);

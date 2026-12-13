@@ -8,8 +8,8 @@
 - **Loan amount requested:** $1,160,000
 - **Status:** `draft_pending_human_review` · automated credit decision: `null`
 - **Review priority (uncertainty):** HIGH (score 5) — extraction confidence reported as medium; 8 field(s) marked uncertain by the extraction step; narrative contains figures not found in the data
-- **Items requiring acknowledgement:** 10 · **Blockers:** 0 · can accept draft: yes, after acknowledgements
-- **Packet fingerprint:** `c31212ab`
+- **Items requiring acknowledgement:** 11 · **Blockers:** 0 · can accept draft: yes, after acknowledgements
+- **Packet fingerprint:** `8a1fc3f04fc00f381c9ed6bc9b52acfdd33649b3050ecd81f0caf2688580a747`
 
 _Review-priority heuristic combining the signals listed; it is not a statistical estimate of error._
 
@@ -61,6 +61,7 @@ _None._
 
 ### Warnings (acknowledge each)
 - ☐ `threshold:dscr_minimum_required` — The DSCR minimum (1.2) is an illustrative default, not your institution's policy. Replace it in config/underwriting-config.json.
+- ☐ `normalization:financial_analysis.other_income_expenses` — Other income / (expense) of -$15,000 is added to EBITDA as extracted (sign convention: positive adds to cash available for debt service, negative reduces it). Confirm the sign, that the item is not already inside net income, and whether it is recurring: a one-time gain should not raise recurring cash flow, and a non-recurring expense is commonly added back.
 - ☐ `field:financial_analysis.number_of_months` — The extraction step marked this field as uncertain: financial_analysis.number_of_months. Check it against the source document.
 - ☐ `field:financial_analysis.other_income_expenses` — The extraction step marked this field as uncertain: financial_analysis.other_income_expenses. Check it against the source document.
 - ☐ `field:collateral.max_ltv_allowed_pct` — The extraction step marked this field as uncertain: collateral.max_ltv_allowed_pct. Check it against the source document.

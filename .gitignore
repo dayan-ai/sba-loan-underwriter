@@ -114,3 +114,4 @@ CLAUDE.local.md
 !synthetic/out/**/*.pdf
 # UI screenshots of the local demo (synthetic data, demo tenant).
 !docs/screenshots/*.jpg
+coverage/

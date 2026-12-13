@@ -8,7 +8,10 @@ import {
   type ReviewPacket,
   type ReviewState,
 } from "@/lib/api";
-import { GLASS_CARD } from "@/lib/ui";
+import { fmtEvidenceValue } from "@/lib/format";
+import { integrityDisplay, isUnchangedSinceSave, reviewFormKey, type IntegrityTone } from "@/lib/review";
+import { FOCUS_RING, GLASS_CARD } from "@/lib/ui";
+import { DEMO_MODE } from "@/lib/demo/mode";
 
 interface ReviewPanelProps {
   jobId: string;
@@ -22,21 +25,27 @@ const OUTCOME_LABEL: Record<ReviewOutcome, string> = {
   draft_rejected: "Reject the draft",
 };
 
-const PROVENANCE_STYLE: Record<EvidenceItem["provenance"], string> = {
+const PROVENANCE_STYLE: Record<string, string> = {
   extracted: "bg-sky-400/15 text-sky-200",
   computed: "bg-emerald-400/15 text-emerald-200",
   configured: "bg-violet-400/15 text-violet-200",
   missing: "bg-rose-400/15 text-rose-200",
 };
+const PROVENANCE_FALLBACK = "bg-white/10 text-slate-200";
+
+const INTEGRITY_STYLE: Record<IntegrityTone, string> = {
+  danger: "font-semibold text-rose-300",
+  ok: "text-emerald-300",
+  caution: "font-medium text-amber-300",
+  neutral: "text-slate-300",
+};
 
 const UNCERTAINTY_STYLE = { low: "text-emerald-300", medium: "text-amber-300", high: "text-rose-300" } as const;
 
-function fmtValue(v: number | null, unit: EvidenceItem["unit"]): string {
-  if (v === null) return "—";
-  if (unit === "usd") return (v < 0 ? "-$" : "$") + Math.abs(Math.round(v)).toLocaleString("en-US");
-  if (unit === "ratio") return v.toFixed(4);
-  if (unit === "percent") return v.toFixed(2) + "%";
-  return String(v);
+function IntegrityNote({ integrity }: { integrity: EvidenceItem["integrity"] }) {
+  const display = integrityDisplay(integrity);
+  if (!display) return null;
+  return <span className={`ml-1 ${INTEGRITY_STYLE[display.tone]}`}>· {display.text}</span>;
 }
 
 function EvidenceTable({ evidence }: { evidence: EvidenceItem[] }) {
@@ -44,7 +53,7 @@ function EvidenceTable({ evidence }: { evidence: EvidenceItem[] }) {
     <div className="max-h-96 overflow-auto rounded-xl border border-white/10">
       <table className="w-full text-left text-xs">
         <caption className="sr-only">Evidence ledger: where each figure came from</caption>
-        <thead className="sticky top-0 bg-slate-900/95 text-slate-400">
+        <thead className="sticky top-0 bg-slate-900/95 text-slate-300">
           <tr>
             <th scope="col" className="px-3 py-2 font-medium">Figure</th>
             <th scope="col" className="px-3 py-2 font-medium">Value</th>
@@ -56,18 +65,24 @@ function EvidenceTable({ evidence }: { evidence: EvidenceItem[] }) {
           {evidence.map((e) => (
             <tr key={e.id} className={e.needs_review ? "bg-amber-400/[0.04]" : undefined}>
               <td className="px-3 py-2">
-                {e.needs_review && <span aria-label="needs review" className="mr-1 text-amber-300">⚠</span>}
+                {e.needs_review && (
+                  <>
+                    <span aria-hidden="true" className="mr-1 text-amber-300">⚠</span>
+                    <span className="sr-only">Needs review: </span>
+                  </>
+                )}
                 {e.label}
               </td>
-              <td className="px-3 py-2 font-mono">{fmtValue(e.value, e.unit)}</td>
+              <td className="px-3 py-2 font-mono">{fmtEvidenceValue(e.value, e.unit)}</td>
               <td className="px-3 py-2">
-                <span className={`rounded px-1.5 py-0.5 ${PROVENANCE_STYLE[e.provenance]}`}>{e.provenance}</span>
+                <span className={`rounded px-1.5 py-0.5 ${PROVENANCE_STYLE[e.provenance] ?? PROVENANCE_FALLBACK}`}>
+                  {e.provenance}
+                </span>
               </td>
               <td className="px-3 py-2 text-slate-400">
                 {e.formula ?? (e.threshold_status ? `threshold: ${e.threshold_status}` : "")}
-                {e.integrity === "mismatch" && <span className="ml-1 font-semibold text-rose-300">recomputation mismatch</span>}
-                {e.integrity === "consistent" && <span className="ml-1 text-emerald-300">· recomputed ✓</span>}
-                {e.needs_review && <div className="mt-0.5 text-amber-200/80">{e.review_reasons.join("; ")}</div>}
+                <IntegrityNote integrity={e.integrity} />
+                {e.needs_review && <div className="mt-0.5 text-amber-200">{e.review_reasons.join("; ")}</div>}
               </td>
             </tr>
           ))}
@@ -77,20 +92,28 @@ function EvidenceTable({ evidence }: { evidence: EvidenceItem[] }) {
   );
 }
 
-function FlagRow({ flag, checked, onToggle, disabled }: { flag: ReviewFlag; checked: boolean; onToggle: () => void; disabled: boolean }) {
+interface FlagRowProps {
+  flag: ReviewFlag;
+  checked: boolean;
+  onToggle: () => void;
+  disabled: boolean;
+}
+
+function FlagRow({ flag, checked, onToggle, disabled }: FlagRowProps) {
   const tone = flag.severity === "blocker" ? "border-rose-400/40" : flag.severity === "warning" ? "border-amber-400/30" : "border-white/10";
+  const severity = <span className="font-semibold uppercase text-slate-300">{flag.severity}</span>;
   return (
     <li className={`rounded-lg border ${tone} bg-black/20 px-3 py-2 text-xs text-slate-300`}>
       {flag.requires_acknowledgement ? (
         <label className="flex cursor-pointer items-start gap-2">
           <input type="checkbox" className="mt-0.5" checked={checked} onChange={onToggle} disabled={disabled} />
           <span>
-            <span className="font-semibold uppercase text-slate-400">{flag.severity}</span> · {flag.message}
+            {severity} · {flag.message}
           </span>
         </label>
       ) : (
         <span>
-          <span className="font-semibold uppercase text-slate-500">{flag.severity}</span> · {flag.message}
+          {severity} · {flag.message}
         </span>
       )}
     </li>
@@ -106,6 +129,8 @@ export function ReviewPanel({ jobId, packet, initialReview }: ReviewPanelProps) 
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [saved, setSaved] = useState<ReviewState | null>(initialReview);
+  // Key of the form as last recorded in this session (audit SBA-L7).
+  const [savedFormKey, setSavedFormKey] = useState<string | null>(null);
 
   const missing = useMemo(() => required.filter((id) => !acks.has(id)), [required, acks]);
   const toggle = (id: string) =>
@@ -116,14 +141,21 @@ export function ReviewPanel({ jobId, packet, initialReview }: ReviewPanelProps) 
       return next;
     });
 
+  const formState = { outcome, notes, attestation, acknowledgedFlags: acks };
+  // Reviews are append-only: an unchanged re-submit would only add a duplicate row.
+  const alreadyRecorded = isUnchangedSinceSave(formState, savedFormKey);
+
   const canSubmit =
     !submitting &&
+    !alreadyRecorded &&
     (outcome === "draft_accepted"
       ? packet.review_requirements.can_accept_draft && missing.length === 0 && attestation
       : notes.trim().length >= 10);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!canSubmit) return;
+    const submittedKey = reviewFormKey(formState);
     setSubmitting(true);
     setErrors([]);
     try {
@@ -135,6 +167,7 @@ export function ReviewPanel({ jobId, packet, initialReview }: ReviewPanelProps) 
         packet_fingerprint: packet.fingerprint,
       });
       setSaved(res.review);
+      setSavedFormKey(submittedKey);
     } catch (err) {
       setErrors([err instanceof ApiError ? err.message : "The review could not be saved."]);
     } finally {
@@ -154,26 +187,26 @@ export function ReviewPanel({ jobId, packet, initialReview }: ReviewPanelProps) 
 
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <div>
-            <p className="text-xs uppercase tracking-wide text-slate-500">Review priority</p>
+            <p className="text-xs uppercase tracking-wide text-slate-400">Review priority</p>
             <p className={`mt-1 text-sm font-semibold ${UNCERTAINTY_STYLE[packet.uncertainty.level]}`}>
               {packet.uncertainty.level.toUpperCase()} uncertainty
             </p>
-            <ul className="mt-1 list-disc pl-5 text-xs text-slate-400">
+            <ul className="mt-1 list-disc pl-5 text-xs text-slate-300">
               {packet.uncertainty.reasons.map((r) => <li key={r}>{r}</li>)}
             </ul>
-            <p className="mt-1 text-[11px] text-slate-500">{packet.uncertainty.note}</p>
+            <p className="mt-1 text-xs text-slate-400">{packet.uncertainty.note}</p>
           </div>
           <div>
-            <p className="text-xs uppercase tracking-wide text-slate-500">Threshold observations</p>
+            <p className="text-xs uppercase tracking-wide text-slate-400">Threshold observations</p>
             <ul className="mt-1 space-y-1 text-xs text-slate-300">
               {packet.threshold_observations.map((o) => <li key={o.metric}>{o.observation}</li>)}
             </ul>
           </div>
         </div>
 
-        <p className="mt-6 mb-2 text-xs uppercase tracking-wide text-slate-500">Evidence ledger</p>
+        <p className="mt-6 mb-2 text-xs uppercase tracking-wide text-slate-400">Evidence ledger</p>
         <EvidenceTable evidence={packet.evidence} />
-        <p className="mt-1 text-[11px] text-slate-500">
+        <p className="mt-1 text-xs text-slate-400">
           Sources: {packet.source_documents.join(", ") || "—"} · per-field page citations are not captured yet.
         </p>
 
@@ -181,7 +214,7 @@ export function ReviewPanel({ jobId, packet, initialReview }: ReviewPanelProps) 
           {(["blocker", "warning", "info"] as const).map((sev) =>
             bySeverity(sev).length ? (
               <fieldset key={sev}>
-                <legend className="mb-2 text-xs uppercase tracking-wide text-slate-500">
+                <legend className="mb-2 text-xs uppercase tracking-wide text-slate-400">
                   {sev === "blocker" ? "Blockers (the draft cannot be accepted)" : sev === "warning" ? `Acknowledge each (${required.length - missing.length}/${required.length})` : "Information"}
                 </legend>
                 <ul className="space-y-1.5">
@@ -194,7 +227,7 @@ export function ReviewPanel({ jobId, packet, initialReview }: ReviewPanelProps) 
           )}
 
           <fieldset>
-            <legend className="mb-2 text-xs uppercase tracking-wide text-slate-500">Your review of this draft</legend>
+            <legend className="mb-2 text-xs uppercase tracking-wide text-slate-400">Your review of this draft</legend>
             <div className="space-y-1.5 text-sm text-slate-200">
               {packet.review_requirements.allowed_outcomes.map((o) => (
                 <label key={o} className="flex items-center gap-2">
@@ -210,7 +243,7 @@ export function ReviewPanel({ jobId, packet, initialReview }: ReviewPanelProps) 
                 </label>
               ))}
             </div>
-            <label className="mt-3 block text-xs text-slate-400" htmlFor="review-notes">
+            <label className="mt-3 block text-xs text-slate-300" htmlFor="review-notes">
               Notes {outcome === "draft_accepted" ? "(optional)" : "(required: what needs to change)"}
             </label>
             <textarea
@@ -234,7 +267,7 @@ export function ReviewPanel({ jobId, packet, initialReview }: ReviewPanelProps) 
             {errors.map((e) => <p key={e} className="text-sm text-rose-300">{e}</p>)}
             {saved && (
               <p className="text-sm text-emerald-300">
-                Recorded: {OUTCOME_LABEL[saved.outcome]}
+                {DEMO_MODE ? "Recorded (simulated, this tab only)" : "Recorded"}: {OUTCOME_LABEL[saved.outcome]}
                 {saved.reviewed_at ? ` · ${new Date(saved.reviewed_at).toLocaleString()}` : ""}
                 {saved.reviewed_by_you ? " · by you" : ""}
                 {saved.stale ? " · this review was made on an earlier version of the draft" : ""}
@@ -242,13 +275,27 @@ export function ReviewPanel({ jobId, packet, initialReview }: ReviewPanelProps) 
             )}
           </div>
 
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className="rounded-lg bg-amber-400/90 px-4 py-2 text-sm font-medium text-slate-950 transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {submitting ? "Saving…" : "Record review"}
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={!canSubmit}
+              aria-describedby={alreadyRecorded ? "review-recorded-hint" : undefined}
+              className={`rounded-lg bg-amber-400/90 px-4 py-2 text-sm font-medium text-slate-950 transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING}`}
+            >
+              {submitting ? "Saving…" : alreadyRecorded ? "Review recorded ✓" : DEMO_MODE ? "Record review (simulated)" : "Record review"}
+            </button>
+            {alreadyRecorded && (
+              <p id="review-recorded-hint" className="text-xs text-slate-300">
+                Saved. Change the outcome, notes, attestation or acknowledgements to record a new review.
+              </p>
+            )}
+          </div>
+          {DEMO_MODE && (
+            <p role="note" className="text-xs text-fuchsia-200">
+              Simulated: in this demo a recorded review is kept only in this browser tab&rsquo;s memory. It is never sent
+              anywhere and is cleared when you reload or restart the demo.
+            </p>
+          )}
         </form>
       </div>
     </section>
