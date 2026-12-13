@@ -13,7 +13,7 @@ npm run typecheck
 npm run lint
 npm test             # unit tests (vitest): export neutralisation, formatting, polling policy, review helpers, demo adapter
 npm run build        # static export in out/, served by nginx in production (Dockerfile, nginx.conf)
-npm run build:demo   # static PUBLIC DEMO in out/: synthetic cases, mocked AI, no backend (../../docs/DEMO.md)
+npm run build:demo   # static public demo in out/: browser-local PDF processing, synthetic documents only (../../docs/DEMO.md)
 ```
 
-See the repository [README](../../README.md) for the full local demo.
+See the repository [README](../../README.md) for the full local demo and [docs/DEMO.md](../../docs/DEMO.md) for the public static workflow, PDF parsing limits and synthetic-only safeguards.

@@ -14,8 +14,6 @@ import { TrialPanel } from "@/components/TrialPanel";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FOCUS_RING } from "@/lib/ui";
 import { DEMO_MODE } from "@/lib/demo/mode";
-import { DemoCasePicker } from "@/components/demo/DemoCasePicker";
-import { DemoCaseNote } from "@/components/demo/DemoCaseNote";
 
 /*
  * The authenticated dashboard -- upload -> status -> result. There is
@@ -71,8 +69,9 @@ export default function Home() {
       </header>
 
       <p className="border-b border-white/10 bg-slate-950/70 bg-linear-to-r from-amber-500/[0.08] to-amber-500/[0.08] px-6 py-2 text-center text-xs text-amber-200 backdrop-blur-md">
-        Prototype · demonstrate with synthetic documents only. Produces AI-assisted DRAFTS that a qualified person must
-        review; it does not make or recommend credit decisions.
+        {DEMO_MODE
+          ? "Synthetic PDFs only · processed locally in this browser · files are not uploaded · do not use confidential borrower documents."
+          : "Prototype · produces DRAFTS that a qualified person must review; it does not make or recommend credit decisions."}
       </p>
 
       {/*
@@ -97,17 +96,16 @@ export default function Home() {
           transition={{ duration: 0.3, ease: "easeOut" }}
           className="flex w-full justify-center"
         >
-          {flow.view.kind === "upload" && DEMO_MODE && (
-            <DemoCasePicker busy={flow.busy} error={flow.uploadError} onStart={flow.startDemoCase} />
-          )}
-          {flow.view.kind === "upload" && !DEMO_MODE && (
+          {flow.view.kind === "upload" && (
             <UploadPanel
               files={flow.files}
               busy={flow.busy}
               error={flow.uploadError}
               progress={flow.progress}
+              syntheticOnlyAcknowledged={flow.syntheticOnlyAcknowledged}
               onAddFiles={flow.addFiles}
               onRemoveFile={flow.removeFile}
+              onSyntheticOnlyAcknowledgedChange={flow.setSyntheticOnlyAcknowledged}
               onSubmit={flow.submit}
             />
           )}
@@ -125,7 +123,6 @@ export default function Home() {
           )}
           {flow.view.kind === "result" && (
             <div className="flex w-full flex-col items-center">
-              {DEMO_MODE && <DemoCaseNote jobId={flow.view.job.job_id} />}
               <ResultPanel job={flow.view.job} onNewJob={flow.reset} />
             </div>
           )}

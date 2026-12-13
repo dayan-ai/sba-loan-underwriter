@@ -75,15 +75,17 @@ screen firing on a deliberately bad, hand-constructed draft.
 | n8n workflow generator (`n8n/build-workflow.mjs`) | Implemented; **validated offline, not run against live n8n here** | `--check` (in `npm test`) compiles every Code node and asserts the atomic job claim, model-call retries and RAW Sheet writes; running it needs your own n8n, Supabase, Google and AI credentials |
 | Docker demo + single-VM production compose files | Provided, **not executed during this release** | `docker-compose.yml`, `deploy/oracle/` |
 | Extraction accuracy measurement | **Not implemented** | One stored model run on one synthetic case; no benchmark, no accuracy metric claimed (the evaluation set measures guardrails, not extraction) |
-| Per-field page citations | **Planned** | Sources are currently the job's document list |
+| Browser-local public demo PDF parsing with page citations, editable extracted values, recomputed metrics and downloadable reports | Implemented for synthetic text-based PDFs | `frontend/web/src/lib/documentProcessing.test.ts`, `docs/DEMO.md` |
 
 ## Hosted demo
 
-A static, backend-free public demo of the UI can be built with `npm run build:demo` in `frontend/web` and hosted
-for free (for example on Vercel's Hobby plan). It uses six synthetic cases whose review packets were built by the
-real review layer at build time; AI processing is mocked, uploads are disabled and nothing is stored or sent
-anywhere. See [docs/DEMO.md](docs/DEMO.md) for what it is and is not, and how to build and deploy it.
-The link will be added here after it is deployed.
+A static, backend-free public demo is hosted at [loan-underwriter.vercel.app](https://loan-underwriter.vercel.app/).
+It parses selected text-based synthetic PDFs locally in the browser, cites the source page and excerpt for matched
+fields, lets reviewers edit values, recalculates financial measures with the shared evidence engine, and downloads
+an evidence-backed Markdown report. No PDF bytes are uploaded or sent to an AI service. A required
+synthetic-only acknowledgment does not detect sensitive content; never use confidential borrower records on the
+public deployment. Scanned PDFs are not OCR-processed, and unsupported or conflicting values remain blank for
+human review. See [docs/DEMO.md](docs/DEMO.md) for its limits, security notes and build instructions.
 
 ## Quick start (no accounts, no API keys, $0)
 

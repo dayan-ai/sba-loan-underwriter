@@ -3,7 +3,7 @@
  * everything else, so no visitor can mistake the demo for the real service.
  */
 export const DEMO_BANNER_TEXT =
-  "Public demo · synthetic data only · AI processing is mocked · nothing you enter is stored or sent anywhere";
+  "PUBLIC DEMO — Synthetic documents only. PDF text is processed in this browser without AI, file upload, or backend. Never use confidential borrower records. The acknowledgment cannot detect sensitive content.";
 
 export function DemoBanner() {
   return (

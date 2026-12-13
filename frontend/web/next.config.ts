@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { resolve } from "node:path";
 
 /*
  * Production is a pure static export (`output: 'export'`): this app is
@@ -38,11 +39,15 @@ const DEV_API_PROXY_TARGET =
  */
 const isDemo = process.env.NEXT_PUBLIC_DEMO_MODE === "1";
 const env = { NEXT_PUBLIC_DEMO_MODE: isDemo ? "1" : "" };
+const repositoryRoot = resolve(process.cwd(), "../..");
 // The bundler keeps the (inert) demo modules, but a normal build swaps the
 // ~200 KB of synthetic demo data for an empty list so it is not shipped.
 const turbopack: NextConfig["turbopack"] = isDemo
-  ? {}
-  : { resolveAlias: { "@/lib/demo/cases.generated.json": "./src/lib/demo/cases.none.json" } };
+  ? { root: repositoryRoot }
+  : {
+      root: repositoryRoot,
+      resolveAlias: { "@/lib/demo/cases.generated.json": "./src/lib/demo/cases.none.json" },
+    };
 
 const nextConfig: NextConfig = isDev
   ? {

@@ -4,7 +4,13 @@
  * uncertain, and what a reviewer must check. Pure function, no I/O.
  */
 
-const cell = (v) => String(v === null || v === undefined ? '—' : v).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+const cell = (v) => String(v === null || v === undefined ? '—' : v)
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/\|/g, '\\|')
+  .replace(/\r?\n/g, ' ');
+const inline = (v) => cell(v).replace(/([\\`*_{}\[\]()#+.!])/g, '\\$1');
 
 export function formatValue(value, unit) {
   if (value === null || value === undefined) return '—';
@@ -19,6 +25,8 @@ export function formatValue(value, unit) {
 
 const PROVENANCE_LABEL = {
   extracted: 'Extracted (AI, from documents)',
+  parsed: 'Parsed from document text',
+  edited: 'Edited by reviewer',
   computed: 'Computed (code)',
   configured: 'Configured threshold',
   missing: 'Missing',
@@ -34,11 +42,15 @@ const INTEGRITY_LABEL = {
 
 function evidenceTable(evidence) {
   const rows = evidence.map((e) => {
-    const how = e.formula
+    const calculation = e.formula
       ? e.formula + (e.integrity ? ` — ${INTEGRITY_LABEL[e.integrity] || e.integrity}` : '')
       : e.provenance === 'configured'
         ? `status: ${e.threshold_status}`
         : e.provenance === 'extracted' ? `${e.source_documents.length} source document(s)` : '';
+    const citations = Array.isArray(e.source_references)
+      ? e.source_references.map((source) => `Source: p. ${source.page} · ${source.document} · “${source.excerpt}”`).join('; ')
+      : '';
+    const how = [calculation, citations].filter(Boolean).join('<br>');
     const review = e.needs_review ? '⚠ ' + e.review_reasons.join('; ') : '';
     return `| ${cell(e.label)} | ${cell(formatValue(e.value, e.unit))} | ${cell(PROVENANCE_LABEL[e.provenance] || e.provenance)} | ${cell(how)} | ${cell(review)} |`;
   });
@@ -48,16 +60,19 @@ function evidenceTable(evidence) {
 function flagList(flags, severity) {
   const list = flags.filter((f) => f.severity === severity);
   if (!list.length) return '_None._';
-  return list.map((f) => `- ${f.requires_acknowledgement ? '☐' : '·'} \`${f.id}\` — ${f.message}`).join('\n');
+  return list.map((f) => `- ${f.requires_acknowledgement ? '☐' : '·'} \`${inline(f.id)}\` — ${inline(f.message)}`).join('\n');
 }
 
 function narrativeSection(memo) {
   const n = (memo && memo.narrative_support) || {};
-  const bullets = (arr) => (Array.isArray(arr) && arr.length ? arr.map((s) => '- ' + s).join('\n') : '_None._');
+  const bullets = (arr) => (Array.isArray(arr) && arr.length ? arr.map((s) => '- ' + inline(s)).join('\n') : '_None._');
+  const hasNarrative = Boolean(n.regarding_summary || (Array.isArray(n.strengths) && n.strengths.length) || (Array.isArray(n.weaknesses) && n.weaknesses.length));
   return [
-    '> AI-drafted prose. Every figure in it should appear in the evidence table above; the fact-check flags any that do not.',
+    hasNarrative
+      ? '> AI-drafted prose. Every figure in it should appear in the evidence table above; the fact-check flags any that do not.'
+      : '> No narrative was generated. This report contains only parsed source values and code-computed figures.',
     '',
-    '**Regarding:** ' + (n.regarding_summary || '—'),
+    '**Regarding:** ' + inline(n.regarding_summary || '—'),
     '',
     '**Strengths**',
     bullets(n.strengths),
@@ -81,7 +96,7 @@ export function renderReviewMarkdown(packet, { title, memo, provenanceNote } = {
     `> **${packet.notice}**`,
     '',
     provenanceNote ? provenanceNote + '\n' : '',
-    `- **Borrower:** ${summary.borrower_legal_name || '—'}`,
+    `- **Borrower:** ${inline(summary.borrower_legal_name || '—')}`,
     `- **Loan amount requested:** ${formatValue(summary.loan_amount_requested, 'usd')}`,
     `- **Status:** \`${packet.status}\` · automated credit decision: \`${packet.automated_credit_decision}\``,
     `- **Review priority (uncertainty):** ${packet.uncertainty.level.toUpperCase()} (score ${packet.uncertainty.score}) — ${packet.uncertainty.reasons.join('; ') || 'no signals'}`,
@@ -98,7 +113,7 @@ export function renderReviewMarkdown(packet, { title, memo, provenanceNote } = {
     '',
     evidenceTable(packet.evidence),
     '',
-    `Source documents (${packet.source_documents.length}): ${packet.source_documents.map((d) => '`' + d + '`').join(', ') || '—'}`,
+    `Source documents (${packet.source_documents.length}): ${packet.source_documents.map((d) => '`' + inline(d) + '`').join(', ') || '—'}`,
     '',
     '## Flags for the reviewer',
     '',

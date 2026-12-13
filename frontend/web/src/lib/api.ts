@@ -21,9 +21,10 @@
  * way this file does not need to know where `/api` actually is.
  *
  * Public demo build only (`npm run build:demo`, NEXT_PUBLIC_DEMO_MODE=1; see
- * docs/DEMO.md): every exported call below is answered in memory by
- * lib/demo/adapter.ts from precomputed synthetic data, and no request is made
- * at all. A normal build (`npm run build`) never takes those branches.
+ * docs/DEMO.md): API-shaped calls are answered in memory by
+ * lib/demo/adapter.ts. PDF bytes are parsed locally before a draft is stored;
+ * no file upload, API request, or precomputed result is used. A normal build
+ * (`npm run build`) never takes those branches.
  */
 
 // --- error shapes (lib/api-errors.ts) ---------------------------------------
@@ -89,9 +90,49 @@ export const DAILY_LIMIT_ERROR_CODE: JobErrorCode = "daily_limit_reached";
 
 // --- human review (mirrors review/index.mjs; see docs/RESPONSIBLE_USE.md) ------
 
-export type Provenance = "extracted" | "computed" | "configured" | "missing";
+export type Provenance = "extracted" | "parsed" | "edited" | "computed" | "configured" | "missing";
 export type FlagSeverity = "blocker" | "warning" | "info";
 export type ReviewOutcome = "draft_accepted" | "changes_requested" | "draft_rejected";
+
+export interface SourceReference {
+  document: string;
+  page: number;
+  excerpt: string;
+}
+
+export interface DocumentMemo {
+  loan_type: "sba_7a_real_estate";
+  extraction_meta: {
+    source_documents: string[];
+    extraction_date: string;
+    overall_confidence: "low";
+    fields_needing_review: string[];
+  };
+  loan_summary: {
+    borrower_legal_name: string | null;
+    loan_amount_requested: number | null;
+  };
+  financial_analysis: Record<string, number | null>;
+  collateral: {
+    purchase_price: number | null;
+    appraised_value: number | null;
+    ltv_pct: number | null;
+    max_ltv_allowed_pct: null;
+  };
+  guarantors: [];
+  narrative_support: {
+    regarding_summary: string;
+    strengths: string[];
+    weaknesses: string[];
+  };
+}
+
+export interface BrowserDocumentDraft {
+  memo: DocumentMemo;
+  sourceEvidence: Record<string, SourceReference[]>;
+  originalValues: Record<string, string | number | null>;
+  warnings: string[];
+}
 
 /**
  * review/evidence.mjs integrityOf(). `stated_not_recomputable` means the model
@@ -116,6 +157,9 @@ export interface EvidenceItem {
   integrity?: EvidenceIntegrity;
   recomputed_value?: number | null;
   threshold_status?: string;
+  edited?: boolean;
+  original_value?: string | number | null;
+  source_references?: SourceReference[];
   needs_review: boolean;
   review_reasons: string[];
 }
@@ -180,6 +224,8 @@ export interface JobStatusResponse {
   output_doc_pdf_url: string | null;
   processed_at: string;
   result: JobResult | null;
+  /** Present only for browser-processed public-demo documents; never sent to the API. */
+  document_draft?: BrowserDocumentDraft;
 }
 
 // --- the request primitive ---------------------------------------------------
@@ -271,10 +317,24 @@ export function createUploadTickets(files: UploadManifestFile[]): Promise<Upload
   return postJson<UploadTicketResponse>("/api/uploads", { files });
 }
 
-/** In the demo build the "ticket" is the id of a synthetic case (lib/demo/cases.ts). */
-export function createJob(ticket: string): Promise<CreateJobResponse> {
-  if (DEMO_MODE) return demo.createJob(ticket);
+/** The public demo does not accept a server upload ticket or replay a preset job. */
+export async function createJob(ticket: string): Promise<CreateJobResponse> {
+  if (DEMO_MODE) {
+    throw new ApiError("The public demo creates jobs only from actual synthetic PDFs processed in this browser.", 403);
+  }
   return postJson<CreateJobResponse>("/api/jobs", { ticket });
+}
+
+/** Stores a text-extracted synthetic-document draft in the public demo's memory only. */
+export function createDocumentJob(job: JobStatusResponse): Promise<CreateJobResponse> {
+  if (!DEMO_MODE) throw new Error("Browser document drafts are available only in the public synthetic-data demo.");
+  return demo.createDocumentJob(job);
+}
+
+/** Replaces an unsubmitted public-demo draft without uploading it or calling the API. */
+export function updateDocumentJob(jobId: string, job: JobStatusResponse): Promise<void> {
+  if (!DEMO_MODE) throw new Error("Browser document drafts are available only in the public synthetic-data demo.");
+  return demo.updateDocumentJob(jobId, job);
 }
 
 /** `signal` lets the poller abandon an in-flight request when the screen unmounts. */

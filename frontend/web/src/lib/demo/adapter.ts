@@ -3,18 +3,19 @@
  * build (lib/demo/mode.ts; docs/DEMO.md). lib/api.ts routes every call here
  * when DEMO_MODE is on, so the real components run unchanged.
  *
+ * The public build accepts PDFs and performs extraction/calculation locally
+ * before keeping only the parsed draft in memory.
+ *
  * What it does NOT do, by design:
  *   - make any request (no fetch, no XHR, no other origin);
- *   - accept documents (createUploadTickets always refuses);
- *   - call an AI model: a "job" replays one precomputed synthetic case
- *     through the usual status steps, one step per status poll;
+ *   - upload or retain PDF bytes;
+ *   - call an AI model or substitute a predefined synthetic case;
  *   - store anything: sign-in, jobs and recorded reviews live in this
  *     module's memory and vanish on reload or "Restart demo".
  */
 import { ApiError, NetworkError, SessionExpiredError } from "../api-errors";
 import type {
   CreateJobResponse,
-  JobStatus,
   JobStatusResponse,
   Me,
   ReviewPacket,
@@ -22,25 +23,22 @@ import type {
   ReviewSubmission,
   UploadTicketResponse,
 } from "../api";
-import { DEMO_CASES, findDemoCase, type DemoCase } from "./cases";
 
 export const DEMO_ME: Readonly<Me> = Object.freeze({
   email: "Demo visitor (no account)",
   organization: Object.freeze({ id: "public-demo", name: "Public demo · synthetic data" }),
 });
 
-/** Status the n-th poll of a demo job reports; the last one repeats. */
-const STEPS: readonly JobStatus[] = ["uploaded", "extracting", "drafting", "done"];
-
-interface DemoJob {
-  caseId: string;
-  polls: number;
+interface LocalDocumentJob {
+  kind: "document";
+  response: JobStatusResponse;
+  reviewFingerprint: string | null;
 }
 
 interface DemoState {
   signedOut: boolean;
   seq: number;
-  jobs: ReadonlyMap<string, DemoJob>;
+  jobs: ReadonlyMap<string, LocalDocumentJob>;
   reviews: ReadonlyMap<string, ReviewState>;
 }
 
@@ -71,40 +69,51 @@ export async function me(): Promise<Me> {
 // --- jobs ----------------------------------------------------------------------
 
 export async function createUploadTickets(): Promise<UploadTicketResponse> {
-  throw new ApiError("Uploading documents is disabled in the public demo. Choose a synthetic case instead.", 403);
+  throw new ApiError("Public-demo PDFs are processed locally in the browser; uploaded files are not accepted.", 403);
 }
 
-/** `caseId` names a synthetic case (lib/demo/cases.ts). */
-export async function createJob(caseId: string): Promise<CreateJobResponse> {
-  if (!findDemoCase(caseId)) throw new ApiError("Unknown demo case.", 404);
+/** Keep actual uploaded PDF contents out of the adapter; it stores only the parsed draft in memory. */
+export async function createDocumentJob(response: JobStatusResponse): Promise<CreateJobResponse> {
+  if (!response.document_draft || !response.review_packet || response.status !== "done") {
+    throw new ApiError("A completed browser-processed draft is required.", 400);
+  }
   const seq = state.seq + 1;
-  const jobId = `demo-${seq}-${caseId}`;
-  state = { ...state, seq, jobs: withEntry(state.jobs, jobId, { caseId, polls: 0 }) };
+  const jobId = `demo-doc-${seq}`;
+  const localResponse = structuredClone({ ...response, job_id: jobId, review: null });
+  state = {
+    ...state,
+    seq,
+    jobs: withEntry(state.jobs, jobId, { kind: "document", response: localResponse, reviewFingerprint: null }),
+  };
   return { job_id: jobId };
+}
+
+export async function updateDocumentJob(jobId: string, response: JobStatusResponse): Promise<void> {
+  const current = state.jobs.get(jobId);
+  if (current?.kind !== "document" || !response.document_draft || !response.review_packet) {
+    throw new ApiError("The browser-processed draft is no longer available.", 404);
+  }
+  state = {
+    ...state,
+    jobs: withEntry(state.jobs, jobId, {
+      kind: "document",
+      response: structuredClone({ ...response, job_id: jobId }),
+      reviewFingerprint: current.reviewFingerprint,
+    }),
+  };
 }
 
 export async function getJob(jobId: string, options?: { signal?: AbortSignal }): Promise<JobStatusResponse> {
   // Mirrors fetch: an aborted request rejects (useLoanJobFlow then ignores it).
   if (options?.signal?.aborted) throw new NetworkError();
   const job = state.jobs.get(jobId);
-  const demoCase = job ? findDemoCase(job.caseId) : null;
-  if (!job || !demoCase) throw new ApiError("Job not found.", 404);
-
-  const polls = job.polls + 1;
-  state = { ...state, jobs: withEntry(state.jobs, jobId, { ...job, polls }) };
-  const status = STEPS[Math.min(polls, STEPS.length - 1)];
-  // A fresh copy every time, so nothing on the page can alter the shared data.
-  const done = structuredClone(demoCase.job);
-  if (status !== "done") {
-    return { ...done, job_id: jobId, status, review_packet: null, review: null, result: null };
+  if (!job) throw new ApiError("Job not found.", 404);
+  const response = structuredClone(job.response);
+  const review = structuredClone(state.reviews.get(jobId) ?? null);
+  if (review && response.review_packet) {
+    review.stale = job.reviewFingerprint !== response.review_packet.fingerprint;
   }
-  return { ...done, job_id: jobId, review: structuredClone(state.reviews.get(jobId) ?? null) };
-}
-
-/** The synthetic case a demo job replays (for the result page's explanation). */
-export function demoCaseForJob(jobId: string): DemoCase | null {
-  const job = state.jobs.get(jobId);
-  return job ? findDemoCase(job.caseId) : null;
+  return { ...response, review };
 }
 
 // --- review (simulated: kept in memory only) -----------------------------------
@@ -144,9 +153,9 @@ export function validateDemoReview(packet: ReviewPacket, s: ReviewSubmission): s
 }
 
 export async function submitReview(jobId: string, submission: ReviewSubmission): Promise<{ review: ReviewState }> {
-  const demoCase = demoCaseForJob(jobId);
-  const packet = demoCase?.job.review_packet;
-  if (!demoCase || !packet) throw new ApiError("Job not found.", 404);
+  const job = state.jobs.get(jobId);
+  const packet = job?.response.review_packet;
+  if (!job || !packet) throw new ApiError("Job not found.", 404);
   const errors = validateDemoReview(packet, submission);
   if (errors.length) throw new ApiError(errors[0], 400);
 
@@ -158,8 +167,10 @@ export async function submitReview(jobId: string, submission: ReviewSubmission):
     reviewed_by_you: true,
     stale: false,
   };
-  state = { ...state, reviews: withEntry(state.reviews, jobId, review) };
+  state = {
+    ...state,
+    reviews: withEntry(state.reviews, jobId, review),
+    jobs: withEntry(state.jobs, jobId, { ...job, reviewFingerprint: packet.fingerprint }),
+  };
   return { review: structuredClone(review) };
 }
-
-export { DEMO_CASES };

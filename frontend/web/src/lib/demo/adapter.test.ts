@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { JobStatusResponse, ReviewSubmission } from "../api";
+import type { JobStatusResponse, ReviewPacket, ReviewSubmission } from "../api";
 
-/*
- * The demo switch is read when lib/api.ts loads, so each test sets the env,
- * resets the module registry and imports the client fresh (which also gives
- * the adapter fresh in-memory state).
- */
 async function loadApi(demo: boolean) {
   vi.stubEnv("NEXT_PUBLIC_DEMO_MODE", demo ? "1" : "");
   vi.resetModules();
@@ -27,6 +22,65 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function packet(fingerprint: string, requiresAcknowledgement = true): ReviewPacket {
+  const flag = {
+    id: "field:financial_analysis.net_income",
+    severity: "warning" as const,
+    category: "field_review",
+    message: "Verify net income against the cited source.",
+    requires_acknowledgement: requiresAcknowledgement,
+  };
+  return {
+    packet_version: 1,
+    status: "draft_pending_human_review",
+    automated_credit_decision: null,
+    notice: "Draft for qualified human review only.",
+    source_documents: ["synthetic-statements.pdf"],
+    evidence: [],
+    threshold_observations: [],
+    uncertainty: { level: "high", score: 8, reasons: ["Fields need verification"], note: "Heuristic only." },
+    flags: [flag],
+    review_requirements: {
+      required_acknowledgements: requiresAcknowledgement ? [flag.id] : [],
+      blockers: [],
+      can_accept_draft: true,
+      allowed_outcomes: ["draft_accepted", "changes_requested", "draft_rejected"],
+    },
+    fingerprint,
+  };
+}
+
+function localJob(fingerprint = "packet-1"): JobStatusResponse {
+  return {
+    review_packet: packet(fingerprint),
+    review: null,
+    review_error: null,
+    job_id: "pending",
+    status: "done",
+    error_message: null,
+    error_code: null,
+    output_sheet_url: null,
+    output_doc_url: null,
+    output_doc_pdf_url: null,
+    processed_at: "2026-12-01T10:00:00Z",
+    result: null,
+    document_draft: {
+      memo: {
+        loan_type: "sba_7a_real_estate",
+        extraction_meta: { source_documents: ["synthetic-statements.pdf"], extraction_date: "2026-12-01T10:00:00Z", overall_confidence: "low", fields_needing_review: [] },
+        loan_summary: { borrower_legal_name: null, loan_amount_requested: null },
+        financial_analysis: {},
+        collateral: { purchase_price: null, appraised_value: null, ltv_pct: null, max_ltv_allowed_pct: null },
+        guarantors: [],
+        narrative_support: { regarding_summary: "", strengths: [], weaknesses: [] },
+      },
+      sourceEvidence: {},
+      originalValues: {},
+      warnings: [],
+    },
+  };
+}
+
 function submission(job: JobStatusResponse, overrides: Partial<ReviewSubmission> = {}): ReviewSubmission {
   return {
     outcome: "changes_requested",
@@ -38,73 +92,56 @@ function submission(job: JobStatusResponse, overrides: Partial<ReviewSubmission>
   };
 }
 
-describe("demo adapter (public demo build)", () => {
-  it("runs the whole flow from memory and never makes a network request", async () => {
+describe("public browser-local document flow", () => {
+  it("stores parsed drafts and reviews only in memory without network requests or preset fallbacks", async () => {
     const api = await loadApi(true);
-
-    // Signed in from the start; no credentials involved.
     expect((await api.me()).organization.name).toMatch(/demo/i);
     await expect(api.createUploadTickets([{ filename: "x.pdf", size: 1 }])).rejects.toMatchObject({ status: 403 });
+    await expect(api.createJob("cypress-ridge")).rejects.toMatchObject({ status: 403 });
 
-    const { job_id } = await api.createJob("cypress-ridge");
-    const statuses: string[] = [];
-    let job: JobStatusResponse;
-    do {
-      job = await api.getJob(job_id);
-      statuses.push(job.status);
-      if (job.status !== "done") expect(job.review_packet).toBeNull();
-    } while (job.status !== "done" && statuses.length < 10);
-    expect(statuses).toEqual(["extracting", "drafting", "done"]);
+    const { job_id } = await api.createDocumentJob(localJob());
+    let job = await api.getJob(job_id);
+    expect(job).toMatchObject({ job_id, status: "done", document_draft: { memo: { loan_type: "sba_7a_real_estate" } } });
     expect(job.review_packet?.automated_credit_decision).toBeNull();
-    expect(job.result?.borrower).toMatch(/Cypress Ridge/);
-    expect(job.output_sheet_url ?? job.output_doc_url ?? job.output_doc_pdf_url).toBeNull();
 
-    // Accepting without acknowledgements or attestation is refused, as on the server.
-    await expect(api.submitReview(job_id, submission(job, { outcome: "draft_accepted", notes: "" }))).rejects.toBeInstanceOf(
-      api.ApiError,
-    );
+    await expect(api.submitReview(job_id, submission(job, { outcome: "draft_accepted", notes: "", attestation: true })))
+      .rejects.toThrow(/acknowledgement/);
     const { review } = await api.submitReview(job_id, submission(job));
     expect(review).toMatchObject({ outcome: "changes_requested", reviewed_by_you: true, stale: false });
-    expect((await api.getJob(job_id)).review?.outcome).toBe("changes_requested");
 
-    // "Restart demo" forgets everything; signing in again needs no password.
+    await api.updateDocumentJob(job_id, localJob("packet-2"));
+    job = await api.getJob(job_id);
+    expect(job.review?.stale).toBe(true);
+
     await api.logout();
     await expect(api.me()).rejects.toBeInstanceOf(api.SessionExpiredError);
     await api.login("", "");
     await expect(api.getJob(job_id)).rejects.toMatchObject({ status: 404 });
-
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(xhrSpy).not.toHaveBeenCalled();
   });
 
-  it("accepts a draft only with every acknowledgement and the attestation, and never one with blockers", async () => {
+  it("accepts only after every acknowledgement and the human attestation", async () => {
     const api = await loadApi(true);
-    const { DEMO_CASES } = await import("./cases");
-    for (const c of DEMO_CASES) {
-      const { job_id } = await api.createJob(c.id);
-      let job = await api.getJob(job_id);
-      while (job.status !== "done") job = await api.getJob(job_id);
-      const accept = submission(job, {
-        outcome: "draft_accepted",
-        acknowledged_flags: job.review_packet!.review_requirements.required_acknowledgements,
-        attestation: true,
-        notes: "",
-      });
-      if (job.review_packet!.review_requirements.can_accept_draft) {
-        await expect(api.submitReview(job_id, accept)).resolves.toMatchObject({ review: { outcome: "draft_accepted" } });
-      } else {
-        await expect(api.submitReview(job_id, accept)).rejects.toThrow(/cannot be accepted/);
-      }
-      await expect(api.submitReview(job_id, submission(job, { packet_fingerprint: "stale" }))).rejects.toThrow(/changed/);
-    }
+    const job = localJob();
+    const { job_id } = await api.createDocumentJob(job);
+    await expect(api.submitReview(job_id, submission(job, {
+      outcome: "draft_accepted",
+      acknowledged_flags: [],
+      attestation: true,
+      notes: "",
+    }))).rejects.toThrow(/acknowledgement/);
+
+    await expect(api.submitReview(job_id, submission(job, {
+      outcome: "draft_accepted",
+      acknowledged_flags: job.review_packet!.review_requirements.required_acknowledgements,
+      attestation: true,
+      notes: "",
+    }))).resolves.toMatchObject({ review: { outcome: "draft_accepted" } });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("rejects unknown cases and leaves a normal build on the real /api client", async () => {
-    const demoApi = await loadApi(true);
-    await expect(demoApi.createJob("not-a-case")).rejects.toMatchObject({ status: 404 });
-    expect(fetchSpy).not.toHaveBeenCalled();
-
+  it("keeps a normal build on the real same-origin API client", async () => {
     const realApi = await loadApi(false);
     await realApi.me();
     expect(fetchSpy).toHaveBeenCalledWith("/api/me", expect.objectContaining({ credentials: "same-origin" }));

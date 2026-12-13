@@ -238,6 +238,14 @@ const md = renderReviewMarkdown(packet, { memo: base, title: 'Test' });
 check('report leads with the notice', md.includes(packet.notice), '');
 check('report includes the evidence ledger and fingerprint', md.includes('## Evidence ledger') && md.includes(packet.fingerprint), '');
 check('report escapes table pipes', !renderReviewMarkdown({ ...packet, evidence: [{ ...packet.evidence[0], label: 'a|b' }] }, { memo: base }).includes('| a|b |'), '');
+check('report includes page-level source excerpts when available', renderReviewMarkdown({
+  ...packet,
+  evidence: [{ ...packet.evidence[0], source_references: [{ document: 'return.pdf', page: 3, excerpt: 'Net income | $525,000' }] }],
+}, { memo: base }).includes('Source: p. 3 · return.pdf · “Net income \\| $525,000”'), '');
+check('report escapes untrusted HTML in source excerpts', !renderReviewMarkdown({
+  ...packet,
+  evidence: [{ ...packet.evidence[0], source_references: [{ document: 'return.pdf', page: 3, excerpt: '<script>alert(1)</script>' }] }],
+}, { memo: base }).includes('<script>'), '');
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nall checks passed');
 process.exit(failed ? 1 : 0);
