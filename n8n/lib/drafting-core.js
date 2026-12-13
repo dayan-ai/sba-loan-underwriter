@@ -431,7 +431,11 @@ function extractFigureTokens(text) {
   return out;
 }
 
-function collectKnownMagnitudes(obj, out) {
+// Pipeline timestamps (e.g. extraction_date) are metadata, not document facts: their digits
+// change on every run and must never vouch for a figure in the narrative.
+const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
+function collectKnownMagnitudes(obj, out, counts) {
   if (obj === null || obj === undefined) return;
   // Prose often drops a sign ("other expense of $15,000" for -15000), so
   // magnitudes are compared.
@@ -442,6 +446,7 @@ function collectKnownMagnitudes(obj, out) {
   // Numbers inside text fields (a street number, a NAICS code, a year in a
   // date or file name) are facts from the documents too.
   if (typeof obj === 'string') {
+    if (ISO_DATETIME_RE.test(obj)) return;
     extractFigureTokens(obj).forEach(function (t) {
       out.push(Math.abs(t.value));
       if (t.percent) out.push(Math.abs(t.value) / 100);
@@ -449,17 +454,19 @@ function collectKnownMagnitudes(obj, out) {
     return;
   }
   if (Array.isArray(obj)) {
-    out.push(obj.length);
-    obj.forEach(function (v) { collectKnownMagnitudes(v, out); });
+    // A list's length can support a stated count ("3 guarantors"), never a ratio or amount.
+    counts.push(obj.length);
+    obj.forEach(function (v) { collectKnownMagnitudes(v, out, counts); });
     return;
   }
   if (typeof obj === 'object') {
-    Object.keys(obj).forEach(function (k) { collectKnownMagnitudes(obj[k], out); });
+    Object.keys(obj).forEach(function (k) { collectKnownMagnitudes(obj[k], out, counts); });
   }
 }
 
-function tokenIsSupported(token, known) {
+function tokenIsSupported(token, known, counts) {
   if (token.bare && token.value <= SMALL_COUNT_MAX) return true;
+  if (token.bare && counts.indexOf(token.value) !== -1) return true;
   const candidates = [[Math.abs(token.value), token.halfWidth]];
   if (token.percent) candidates.push([Math.abs(token.value) / 100, token.halfWidth / 100]);
   return candidates.some(function (c) {
@@ -474,18 +481,19 @@ const FACT_CHECK_EXCLUDED_KEYS = ['narrative_support', 'calculation_notes', '_na
 
 function factCheckNarrative(computed, narrative) {
   const known = [];
+  const counts = [];
   const source = Object.assign({}, computed);
   FACT_CHECK_EXCLUDED_KEYS.forEach(function (k) { delete source[k]; });
   if (source.extraction_meta) {
-    source.extraction_meta = Object.assign({}, source.extraction_meta, { fields_needing_review: [] });
+    source.extraction_meta = Object.assign({}, source.extraction_meta, { fields_needing_review: [], extraction_date: null });
   }
-  collectKnownMagnitudes(source, known);
+  collectKnownMagnitudes(source, known, counts);
 
   const flagged = [];
   const texts = [narrative.regarding_summary].concat(narrative.strengths || [], narrative.weaknesses || []);
   texts.forEach(function (t) {
     extractFigureTokens(t).forEach(function (token) {
-      if (!tokenIsSupported(token, known)) flagged.push({ text: t, token: token.raw, value: token.value });
+      if (!tokenIsSupported(token, known, counts)) flagged.push({ text: t, token: token.raw, value: token.value });
     });
   });
   return flagged;

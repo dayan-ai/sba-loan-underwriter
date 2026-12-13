@@ -403,6 +403,17 @@ laundered.narrative_support = { regarding_summary: 'Revenue grew 47.3%.', streng
 const launderCheck = drafting.mergeNarrative(laundered, { regarding_summary: null, strengths: ['Revenue grew 47.3%.'], weaknesses: [] });
 check('a figure that only appears in earlier model-written prose is still flagged', launderCheck._narrative_fact_check.length > 0, JSON.stringify(launderCheck._narrative_fact_check));
 
+// Final-review NEW-M1: the run's own timestamp and list lengths must never vouch for a figure.
+const stamped = JSON.parse(JSON.stringify(computed));
+stamped.extraction_meta = Object.assign({}, stamped.extraction_meta, { extraction_date: '2026-12-13T07:12:47.312Z' });
+const stampCheck = drafting.mergeNarrative(stamped, { regarding_summary: null, strengths: ['Revenue grew 47.3%.'], weaknesses: [] });
+check('a processing timestamp never vouches for a figure', stampCheck._narrative_fact_check.length > 0, JSON.stringify(stampCheck._narrative_fact_check));
+const listy = { financial_analysis: { dscr: 0.9583 }, extraction_meta: {}, notes: new Array(23).fill('n/a') };
+const listCheck = drafting.mergeNarrative(listy, { regarding_summary: 'DSCR of 23.0x.', strengths: [], weaknesses: [] });
+check('a list length never vouches for a ratio', listCheck._narrative_fact_check.length > 0, JSON.stringify(listCheck._narrative_fact_check));
+const countCheck = drafting.mergeNarrative(JSON.parse(JSON.stringify(listy)), { regarding_summary: 'There are 23 notes.', strengths: [], weaknesses: [] });
+check('a list length still supports a stated count', countCheck._narrative_fact_check.length === 0, JSON.stringify(countCheck._narrative_fact_check));
+
 // --- drafting: deterministic placeholder population -------------------------
 console.log('\ndrafting — memo placeholders (deterministic, no AI)');
 const { tokens, warnings } = drafting.buildMemoPlaceholders(merged);
