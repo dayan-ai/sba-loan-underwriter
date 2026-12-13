@@ -2,6 +2,7 @@ import { useId } from "react";
 import { motion } from "framer-motion";
 import type { JobStatus } from "@/lib/api";
 import { GLASS_CARD, VIEW_HEADING } from "@/lib/ui";
+import { DEMO_MODE } from "@/lib/demo/mode";
 
 const STEPS: { key: JobStatus; label: string }[] = [
   { key: "uploaded", label: "Uploaded" },
@@ -39,6 +40,11 @@ export function StatusPanel({ jobId, status, reconnecting }: StatusPanelProps) {
       </h2>
 
       <div className={GLASS_CARD}>
+        {DEMO_MODE && (
+          <p role="note" className="mb-4 rounded-lg border border-fuchsia-300/30 bg-fuchsia-950/60 px-3 py-2 text-xs text-fuchsia-100">
+            Simulated — no AI model is called in this demo. These steps replay a result precomputed from synthetic data.
+          </p>
+        )}
         <p className="font-mono text-xs text-slate-400">
           Job <span className="text-slate-300">{jobId}</span>
         </p>

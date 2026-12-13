@@ -6,8 +6,15 @@ import { motion } from "framer-motion";
 import { ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { GLASS_CARD } from "@/lib/ui";
+import { DEMO_MODE } from "@/lib/demo/mode";
+import { DemoEntry } from "@/components/demo/DemoEntry";
 
+/** The public demo build has no accounts: it shows "Enter demo" instead of a password form. */
 export default function LoginPage() {
+  return DEMO_MODE ? <DemoEntry /> : <PasswordLogin />;
+}
+
+function PasswordLogin() {
   const router = useRouter();
   const { status, signIn } = useSession();
 

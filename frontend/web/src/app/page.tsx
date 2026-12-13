@@ -13,6 +13,9 @@ import { ResultPanel } from "@/components/ResultPanel";
 import { TrialPanel } from "@/components/TrialPanel";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FOCUS_RING } from "@/lib/ui";
+import { DEMO_MODE } from "@/lib/demo/mode";
+import { DemoCasePicker } from "@/components/demo/DemoCasePicker";
+import { DemoCaseNote } from "@/components/demo/DemoCaseNote";
 
 /*
  * The authenticated dashboard -- upload -> status -> result. There is
@@ -63,7 +66,7 @@ export default function Home() {
           disabled={signingOut}
           className={`rounded-lg border border-white/10 px-3.5 py-1.5 text-sm text-slate-300 transition hover:bg-white/5 disabled:opacity-50 ${FOCUS_RING}`}
         >
-          {signingOut ? "Signing out…" : "Sign out"}
+          {DEMO_MODE ? (signingOut ? "Restarting…" : "Restart demo") : signingOut ? "Signing out…" : "Sign out"}
         </button>
       </header>
 
@@ -94,7 +97,10 @@ export default function Home() {
           transition={{ duration: 0.3, ease: "easeOut" }}
           className="flex w-full justify-center"
         >
-          {flow.view.kind === "upload" && (
+          {flow.view.kind === "upload" && DEMO_MODE && (
+            <DemoCasePicker busy={flow.busy} error={flow.uploadError} onStart={flow.startDemoCase} />
+          )}
+          {flow.view.kind === "upload" && !DEMO_MODE && (
             <UploadPanel
               files={flow.files}
               busy={flow.busy}
@@ -117,8 +123,13 @@ export default function Home() {
               onStartOver={flow.reset}
             />
           )}
-          {flow.view.kind === "result" && <ResultPanel job={flow.view.job} onNewJob={flow.reset} />}
-          {flow.view.kind === "trial" && <TrialPanel />}
+          {flow.view.kind === "result" && (
+            <div className="flex w-full flex-col items-center">
+              {DEMO_MODE && <DemoCaseNote jobId={flow.view.job.job_id} />}
+              <ResultPanel job={flow.view.job} onNewJob={flow.reset} />
+            </div>
+          )}
+          {flow.view.kind === "trial" && !DEMO_MODE && <TrialPanel />}
           {flow.view.kind === "error" && <ErrorPanel message={flow.view.message} onRetry={flow.reset} />}
         </motion.div>
       </div>

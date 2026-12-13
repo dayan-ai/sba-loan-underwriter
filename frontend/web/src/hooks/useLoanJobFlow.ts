@@ -125,6 +125,28 @@ export function useLoanJobFlow() {
     }
   }, [files, busy, router]);
 
+  /**
+   * Public demo build only (lib/demo/mode.ts): start a job that replays a
+   * precomputed synthetic case. No documents, no upload; lib/api.ts answers
+   * createJob from memory.
+   */
+  const startDemoCase = useCallback(
+    async (caseId: string) => {
+      if (busy) return;
+      setBusy(true);
+      setUploadError(null);
+      try {
+        const job = await createJob(caseId);
+        setView({ kind: "status", jobId: job.job_id, status: "uploaded", reconnecting: false });
+      } catch (err) {
+        setUploadError(errorMessage(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy],
+  );
+
   // --- status polling --------------------------------------------------------
 
   const activeJobId = view.kind === "status" ? view.jobId : null;
@@ -227,6 +249,7 @@ export function useLoanJobFlow() {
     addFiles,
     removeFile,
     submit,
+    startDemoCase,
     reset,
     keepWaiting,
   };

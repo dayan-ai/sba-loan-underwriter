@@ -4,6 +4,8 @@ import { MotionConfig } from "framer-motion";
 import { SessionProvider } from "@/lib/session";
 import { AbstractBackground } from "@/components/three/AbstractBackground";
 import { PageTransition } from "@/components/PageTransition";
+import { DemoBanner } from "@/components/demo/DemoBanner";
+import { DEMO_MODE } from "@/lib/demo/mode";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -16,10 +18,17 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "SBA Loan Underwriter — draft review",
-  description: "AI-assisted SBA 7(a) credit-memo drafting with human review (prototype; no automated credit decisions)",
-};
+export const metadata: Metadata = DEMO_MODE
+  ? {
+      title: "SBA Loan Underwriter — public demo (synthetic data)",
+      description:
+        "Public demo of AI-assisted SBA 7(a) credit-memo drafting with human review: synthetic data, mocked AI, nothing stored.",
+      robots: { index: false, follow: false },
+    }
+  : {
+      title: "SBA Loan Underwriter — draft review",
+      description: "AI-assisted SBA 7(a) credit-memo drafting with human review (prototype; no automated credit decisions)",
+    };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -34,6 +43,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <MotionConfig reducedMotion="user">
           <SessionProvider>
             <AbstractBackground />
+            {DEMO_MODE && <DemoBanner />}
             <PageTransition>{children}</PageTransition>
           </SessionProvider>
         </MotionConfig>

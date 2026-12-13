@@ -5,6 +5,7 @@ import { fmtMoney, fmtPercent, fmtRatio, guarantorSummaryText } from "@/lib/form
 import { exportJobAsCsv, exportJobAsXlsx } from "@/lib/export";
 import { FOCUS_RING, GLASS_CARD, VIEW_HEADING } from "@/lib/ui";
 import { ReviewPanel } from "@/components/ReviewPanel";
+import { DEMO_MODE } from "@/lib/demo/mode";
 
 interface ResultPanelProps {
   job: JobStatusResponse;
@@ -75,7 +76,8 @@ export function ResultPanel({ job, onNewJob }: ResultPanelProps) {
         <p className="mt-1 whitespace-pre-line text-sm text-slate-300">{r?.narrative_summary || "—"}</p>
 
         <div className="mt-6 flex flex-wrap gap-2">
-          {job.output_sheet_url && (
+          {/* The demo has no Sheet, Doc or PDF output (no backend); only the client-side exports below. */}
+          {!DEMO_MODE && job.output_sheet_url && (
             <a
               href={job.output_sheet_url}
               target="_blank"
@@ -85,7 +87,7 @@ export function ResultPanel({ job, onNewJob }: ResultPanelProps) {
               Open Sheet ↗
             </a>
           )}
-          {job.output_doc_url && (
+          {!DEMO_MODE && job.output_doc_url && (
             <a
               href={job.output_doc_url}
               target="_blank"
@@ -95,7 +97,7 @@ export function ResultPanel({ job, onNewJob }: ResultPanelProps) {
               Open Memo ↗
             </a>
           )}
-          {job.output_doc_pdf_url && (
+          {!DEMO_MODE && job.output_doc_pdf_url && (
             <a
               href={job.output_doc_pdf_url}
               className={`rounded-lg bg-amber-400/90 px-3.5 py-1.5 text-sm font-medium text-slate-950 transition hover:brightness-105 ${FOCUS_RING}`}
@@ -124,7 +126,7 @@ export function ResultPanel({ job, onNewJob }: ResultPanelProps) {
           onClick={onNewJob}
           className={`mt-6 rounded text-sm text-slate-300 underline decoration-white/30 underline-offset-4 transition hover:text-slate-100 ${FOCUS_RING}`}
         >
-          Process another loan
+          {DEMO_MODE ? "Choose another synthetic case" : "Process another loan"}
         </button>
       </div>
     </section>

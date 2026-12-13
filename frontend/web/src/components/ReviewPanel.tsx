@@ -11,6 +11,7 @@ import {
 import { fmtEvidenceValue } from "@/lib/format";
 import { integrityDisplay, isUnchangedSinceSave, reviewFormKey, type IntegrityTone } from "@/lib/review";
 import { FOCUS_RING, GLASS_CARD } from "@/lib/ui";
+import { DEMO_MODE } from "@/lib/demo/mode";
 
 interface ReviewPanelProps {
   jobId: string;
@@ -266,7 +267,7 @@ export function ReviewPanel({ jobId, packet, initialReview }: ReviewPanelProps) 
             {errors.map((e) => <p key={e} className="text-sm text-rose-300">{e}</p>)}
             {saved && (
               <p className="text-sm text-emerald-300">
-                Recorded: {OUTCOME_LABEL[saved.outcome]}
+                {DEMO_MODE ? "Recorded (simulated, this tab only)" : "Recorded"}: {OUTCOME_LABEL[saved.outcome]}
                 {saved.reviewed_at ? ` · ${new Date(saved.reviewed_at).toLocaleString()}` : ""}
                 {saved.reviewed_by_you ? " · by you" : ""}
                 {saved.stale ? " · this review was made on an earlier version of the draft" : ""}
@@ -281,7 +282,7 @@ export function ReviewPanel({ jobId, packet, initialReview }: ReviewPanelProps) 
               aria-describedby={alreadyRecorded ? "review-recorded-hint" : undefined}
               className={`rounded-lg bg-amber-400/90 px-4 py-2 text-sm font-medium text-slate-950 transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING}`}
             >
-              {submitting ? "Saving…" : alreadyRecorded ? "Review recorded ✓" : "Record review"}
+              {submitting ? "Saving…" : alreadyRecorded ? "Review recorded ✓" : DEMO_MODE ? "Record review (simulated)" : "Record review"}
             </button>
             {alreadyRecorded && (
               <p id="review-recorded-hint" className="text-xs text-slate-300">
@@ -289,6 +290,12 @@ export function ReviewPanel({ jobId, packet, initialReview }: ReviewPanelProps) 
               </p>
             )}
           </div>
+          {DEMO_MODE && (
+            <p role="note" className="text-xs text-fuchsia-200">
+              Simulated: in this demo a recorded review is kept only in this browser tab&rsquo;s memory. It is never sent
+              anywhere and is cleared when you reload or restart the demo.
+            </p>
+          )}
         </form>
       </div>
     </section>
