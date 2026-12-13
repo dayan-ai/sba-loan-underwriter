@@ -77,13 +77,21 @@ screen firing on a deliberately bad, hand-constructed draft.
 | Extraction accuracy measurement | **Not implemented** | One stored model run on one synthetic case; no benchmark, no accuracy metric claimed (the evaluation set measures guardrails, not extraction) |
 | Per-field page citations | **Planned** | Sources are currently the job's document list |
 
+## Hosted demo
+
+A static, backend-free public demo of the UI can be built with `npm run build:demo` in `frontend/web` and hosted
+for free (for example on Vercel's Hobby plan). It uses six synthetic cases whose review packets were built by the
+real review layer at build time; AI processing is mocked, uploads are disabled and nothing is stored or sent
+anywhere. See [docs/DEMO.md](docs/DEMO.md) for what it is and is not, and how to build and deploy it.
+The link will be added here after it is deployed.
+
 ## Quick start (no accounts, no API keys, $0)
 
 Requires Node.js 22+.
 
 ```bash
 npm ci
-npm test                      # 4 offline suites + examples check + guardrail eval + workflow check (see "Tests")
+npm test                      # 4 offline suites + examples check + guardrail eval + demo-data check + workflow check (see "Tests")
 npm run demo                  # regenerate examples/*.review-report.md from the synthetic case
 ```
 
@@ -153,7 +161,7 @@ Details, trust boundaries and the data model: [`docs/ARCHITECTURE.md`](docs/ARCH
 | `scripts/selftest-server.mjs` | 12 | The Express host over real HTTP: end to end, request ids, structured access and review logs, `secret()` rules |
 
 `npm test` runs the first four, a reproducibility check of `examples/`, the guardrail evaluation
-(`--check`) and the workflow-generator check. The tests use the repository's own `check()` harness.
+(`--check`), the demo-data check (`scripts/build-demo-data.mjs --check`) and the workflow-generator check. The tests use the repository's own `check()` harness.
 
 ```bash
 npm run test:server           # Express host suite (needs `npm ci --prefix frontend/server`)
