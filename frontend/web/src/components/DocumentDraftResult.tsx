@@ -207,7 +207,7 @@ export function DocumentDraftResult({ job: initialJob, onNewJob }: DocumentDraft
           </p>
         </div>
       </section>
-      {packet && <ReviewPanel key={packet.fingerprint} jobId={job.job_id} packet={packet} initialReview={job.review} />}
+      {packet && <ReviewPanel key={packet.fingerprint} jobId={job.job_id} packet={packet} initialReview={job.review} draftSource="browser" />}
     </div>
   );
 }

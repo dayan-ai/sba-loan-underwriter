@@ -17,6 +17,8 @@ interface ReviewPanelProps {
   jobId: string;
   packet: ReviewPacket;
   initialReview: ReviewState | null;
+  /** "browser": parsed from PDF text in this browser, no AI involved. Defaults to the AI-assisted pipeline. */
+  draftSource?: "ai" | "browser";
 }
 
 const OUTCOME_LABEL: Record<ReviewOutcome, string> = {
@@ -133,7 +135,7 @@ function FlagRow({ flag, checked, onToggle, disabled }: FlagRowProps) {
   );
 }
 
-export function ReviewPanel({ jobId, packet, initialReview }: ReviewPanelProps) {
+export function ReviewPanel({ jobId, packet, initialReview, draftSource = "ai" }: ReviewPanelProps) {
   const required = packet.review_requirements.required_acknowledgements;
   const [acks, setAcks] = useState<Set<string>>(() => new Set(initialReview && !initialReview.stale ? initialReview.acknowledged_flags : []));
   const [outcome, setOutcome] = useState<ReviewOutcome>(packet.review_requirements.can_accept_draft ? "draft_accepted" : "changes_requested");
@@ -270,7 +272,7 @@ export function ReviewPanel({ jobId, packet, initialReview }: ReviewPanelProps) 
             {outcome === "draft_accepted" && (
               <label className="mt-2 flex items-start gap-2 text-xs text-slate-300">
                 <input type="checkbox" className="mt-0.5" checked={attestation} onChange={(e) => setAttestation(e.target.checked)} />
-                I checked the flagged items against the source documents. I understand this is an AI-assisted draft, not a credit
+                I checked the flagged items against the source documents. I understand this is {draftSource === "browser" ? "a draft parsed from document text in this browser" : "an AI-assisted draft"}, not a credit
                 decision, and that the credit decision is made separately under our institution&apos;s policy.
               </label>
             )}
