@@ -27,6 +27,8 @@ const OUTCOME_LABEL: Record<ReviewOutcome, string> = {
 
 const PROVENANCE_STYLE: Record<string, string> = {
   extracted: "bg-sky-400/15 text-sky-200",
+  parsed: "bg-sky-400/15 text-sky-200",
+  edited: "bg-amber-400/15 text-amber-200",
   computed: "bg-emerald-400/15 text-emerald-200",
   configured: "bg-violet-400/15 text-violet-200",
   missing: "bg-rose-400/15 text-rose-200",
@@ -82,6 +84,17 @@ function EvidenceTable({ evidence }: { evidence: EvidenceItem[] }) {
               <td className="px-3 py-2 text-slate-400">
                 {e.formula ?? (e.threshold_status ? `threshold: ${e.threshold_status}` : "")}
                 <IntegrityNote integrity={e.integrity} />
+                {e.edited && (
+                  <div className="mt-1 text-amber-200">
+                    Edited from {typeof e.original_value === "number" ? fmtEvidenceValue(e.original_value, e.unit) : e.original_value ?? "missing"}
+                  </div>
+                )}
+                {e.source_references?.map((source, index) => (
+                  <details key={`${source.document}-${source.page}-${index}`} className="mt-1 text-sky-200">
+                    <summary className="cursor-pointer">Source · {source.document}, page {source.page}</summary>
+                    <blockquote className="mt-1 border-l border-sky-300/30 pl-2 text-slate-300">{source.excerpt}</blockquote>
+                  </details>
+                ))}
                 {e.needs_review && <div className="mt-0.5 text-amber-200">{e.review_reasons.join("; ")}</div>}
               </td>
             </tr>
@@ -207,7 +220,7 @@ export function ReviewPanel({ jobId, packet, initialReview }: ReviewPanelProps) 
         <p className="mt-6 mb-2 text-xs uppercase tracking-wide text-slate-400">Evidence ledger</p>
         <EvidenceTable evidence={packet.evidence} />
         <p className="mt-1 text-xs text-slate-400">
-          Sources: {packet.source_documents.join(", ") || "—"} · per-field page citations are not captured yet.
+          Sources: {packet.source_documents.join(", ") || "—"} · page-level excerpts appear under each extracted figure.
         </p>
 
         <form onSubmit={onSubmit} className="mt-6 space-y-5">
@@ -267,7 +280,7 @@ export function ReviewPanel({ jobId, packet, initialReview }: ReviewPanelProps) 
             {errors.map((e) => <p key={e} className="text-sm text-rose-300">{e}</p>)}
             {saved && (
               <p className="text-sm text-emerald-300">
-                {DEMO_MODE ? "Recorded (simulated, this tab only)" : "Recorded"}: {OUTCOME_LABEL[saved.outcome]}
+                {DEMO_MODE ? "Recorded (this browser only)" : "Recorded"}: {OUTCOME_LABEL[saved.outcome]}
                 {saved.reviewed_at ? ` · ${new Date(saved.reviewed_at).toLocaleString()}` : ""}
                 {saved.reviewed_by_you ? " · by you" : ""}
                 {saved.stale ? " · this review was made on an earlier version of the draft" : ""}
@@ -282,7 +295,7 @@ export function ReviewPanel({ jobId, packet, initialReview }: ReviewPanelProps) 
               aria-describedby={alreadyRecorded ? "review-recorded-hint" : undefined}
               className={`rounded-lg bg-amber-400/90 px-4 py-2 text-sm font-medium text-slate-950 transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING}`}
             >
-              {submitting ? "Saving…" : alreadyRecorded ? "Review recorded ✓" : DEMO_MODE ? "Record review (simulated)" : "Record review"}
+              {submitting ? "Saving…" : alreadyRecorded ? "Review recorded ✓" : DEMO_MODE ? "Record review locally" : "Record review"}
             </button>
             {alreadyRecorded && (
               <p id="review-recorded-hint" className="text-xs text-slate-300">
@@ -292,7 +305,7 @@ export function ReviewPanel({ jobId, packet, initialReview }: ReviewPanelProps) 
           </div>
           {DEMO_MODE && (
             <p role="note" className="text-xs text-fuchsia-200">
-              Simulated: in this demo a recorded review is kept only in this browser tab&rsquo;s memory. It is never sent
+              In this public demo a recorded review is kept only in this browser&rsquo;s memory. It is never sent
               anywhere and is cleared when you reload or restart the demo.
             </p>
           )}

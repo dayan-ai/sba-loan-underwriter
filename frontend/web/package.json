@@ -6,7 +6,9 @@
     "node": ">=22.12.0"
   },
   "scripts": {
+    "predev": "node scripts/prepare-pdfjs.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/prepare-pdfjs.mjs",
     "build": "next build",
     "build:demo": "node scripts/build-demo.mjs",
     "start": "next start",
@@ -19,6 +21,7 @@
     "@react-three/fiber": "^9.7.0",
     "framer-motion": "^13.4.1",
     "next": "16.5.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "three": "^0.186.0"

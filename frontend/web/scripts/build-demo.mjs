@@ -30,5 +30,7 @@ if (existsSync(generator)) {
   console.warn(`build:demo: ${generator} not found; using the committed src/lib/demo/cases.generated.json.`);
 }
 
+run([join(webDir, "scripts", "prepare-pdfjs.mjs")]);
+
 const nextBin = createRequire(import.meta.url).resolve("next/dist/bin/next");
 run([nextBin, "build"], { ...process.env, NEXT_PUBLIC_DEMO_MODE: "1" });

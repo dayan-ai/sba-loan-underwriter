@@ -88,6 +88,7 @@ n8n/*.workflow.json
 node_modules/
 frontend/web/.next/
 frontend/web/out/
+frontend/web/public/pdf.worker.min.mjs
 *.tsbuildinfo
 __pycache__/
 *.py[cod]

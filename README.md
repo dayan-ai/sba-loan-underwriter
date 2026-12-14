@@ -13,6 +13,11 @@
 > contains no data, documents, templates or configuration from that pilot.
 > All data in this repository is **synthetic** (fictional borrowers and figures).
 
+This repository contains two distinct demo workflows. The hosted static demo parses selected
+synthetic PDFs locally in the browser; it does not upload documents or call an AI service. The
+local `scripts/dev-demo.mjs` mock instead replays a predefined synthetic case to exercise the
+broader review UI. Neither demo is a service for confidential borrower records.
+
 <p align="center">
   <img src="docs/screenshots/02-review-overview.jpg" width="720" alt="Human review panel: notice, review priority, threshold observations and evidence ledger for a synthetic borrower">
 </p>
@@ -43,8 +48,9 @@ financial statements, loan request). The pipeline then:
 
 ## Screenshots
 
-All screenshots are the production static build (`npm run build`) of the local demo: in-memory backend,
-synthetic case, demo tenant, captured in Chrome at 1440×732 CSS px (the last one at a narrow width).
+These screenshots show the local mock workflow (`npm run build`): in-memory backend, predefined
+synthetic case and demo tenant, captured in Chrome at 1440×732 CSS px (the last one at a narrow width).
+They do not depict the hosted browser-local PDF parser.
 
 | Sign in | Upload (7 synthetic PDFs) | Draft result |
 |---|---|---|
@@ -75,15 +81,19 @@ screen firing on a deliberately bad, hand-constructed draft.
 | n8n workflow generator (`n8n/build-workflow.mjs`) | Implemented; **validated offline, not run against live n8n here** | `--check` (in `npm test`) compiles every Code node and asserts the atomic job claim, model-call retries and RAW Sheet writes; running it needs your own n8n, Supabase, Google and AI credentials |
 | Docker demo + single-VM production compose files | Provided, **not executed during this release** | `docker-compose.yml`, `deploy/oracle/` |
 | Extraction accuracy measurement | **Not implemented** | One stored model run on one synthetic case; no benchmark, no accuracy metric claimed (the evaluation set measures guardrails, not extraction) |
-| Per-field page citations | **Planned** | Sources are currently the job's document list |
+| Browser-local public demo PDF parsing with page citations, editable extracted values, recomputed metrics and downloadable reports | Implemented for synthetic text-based PDFs | `frontend/web/src/lib/documentProcessing.test.ts`, `docs/DEMO.md` |
 
 ## Hosted demo
 
-A static, backend-free public demo of the UI can be built with `npm run build:demo` in `frontend/web` and hosted
-for free (for example on Vercel's Hobby plan). It uses six synthetic cases whose review packets were built by the
-real review layer at build time; AI processing is mocked, uploads are disabled and nothing is stored or sent
-anywhere. See [docs/DEMO.md](docs/DEMO.md) for what it is and is not, and how to build and deploy it.
-The link will be added here after it is deployed.
+A static, backend-free public demo is hosted at [loan-underwriter.vercel.app](https://loan-underwriter.vercel.app/).
+It parses selected text-based synthetic PDFs locally in the browser, cites the source page and excerpt for matched
+fields, lets reviewers edit values, recalculates financial measures with the shared evidence engine, and downloads
+an evidence-backed Markdown report. No PDF bytes are uploaded or sent to an AI service. A required
+synthetic-only acknowledgment does not detect sensitive content; never use confidential borrower records on the
+public deployment. Run it in a secure browser context (HTTPS, or localhost) so SHA-256 review
+fingerprints are available. Scanned PDFs are not OCR-processed, processing has a 60-second per-file
+limit, and unsupported or conflicting values remain blank for human review. See
+[docs/DEMO.md](docs/DEMO.md) for its limits, security notes and build instructions.
 
 ## Quick start (no accounts, no API keys, $0)
 
@@ -95,7 +105,7 @@ npm test                      # 4 offline suites + examples check + guardrail ev
 npm run demo                  # regenerate examples/*.review-report.md from the synthetic case
 ```
 
-**Run the UI locally** (in-memory stand-in for Supabase and n8n; nothing leaves your machine):
+**Run the local mock UI** (in-memory stand-in for Supabase and n8n; nothing leaves your machine):
 
 ```bash
 npm ci --prefix frontend/server
@@ -105,8 +115,11 @@ npm run dev --prefix frontend/web         # in a second terminal → http://loca
 ```
 
 Sign in as `alice@banka.test` / `demo-password` (a second, isolated demo tenant: `bob@bankb.test`).
-Upload any PDF; the mock pipeline returns the synthetic Cypress Ridge draft so the review panel has
-real content. If port 3000 is taken: `node scripts/dev-demo.mjs --origin=http://localhost:3100` and
+This mock accepts a PDF selection only to exercise the UI; its mock pipeline returns the predefined
+synthetic Cypress Ridge draft and does not parse the selected PDF. Do not use this mock to validate
+document extraction. For browser-local parsing, build the public demo with `npm run build:demo`
+from `frontend/web` and use synthetic text-based PDFs only. If port 3000 is taken:
+`node scripts/dev-demo.mjs --origin=http://localhost:3100` and
 `npm run dev --prefix frontend/web -- -p 3100`.
 
 **Docker** (`docker compose up --build`, then http://localhost:8080) runs the same demo in containers.

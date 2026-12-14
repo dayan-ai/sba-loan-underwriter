@@ -4,6 +4,8 @@ import { useId, useState, type DragEvent } from "react";
 import { motion } from "framer-motion";
 import { fmtBytes } from "@/lib/upload";
 import { FOCUS_RING, GLASS_CARD, VIEW_HEADING } from "@/lib/ui";
+import { DEMO_MODE } from "@/lib/demo/mode";
+import { canProcessUpload } from "@/lib/uploadSelection";
 import type { UploadProgress } from "@/hooks/useLoanJobFlow";
 
 interface UploadPanelProps {
@@ -11,8 +13,10 @@ interface UploadPanelProps {
   busy: boolean;
   error: string | null;
   progress: UploadProgress | null;
+  syntheticOnlyAcknowledged: boolean;
   onAddFiles: (files: FileList | File[]) => void;
   onRemoveFile: (index: number) => void;
+  onSyntheticOnlyAcknowledgedChange: (acknowledged: boolean) => void;
   onSubmit: () => void;
 }
 
@@ -25,9 +29,20 @@ interface UploadPanelProps {
  * The label shows the focus ring via `peer-focus-visible`. Drag-and-drop is
  * handled on the same label.
  */
-export function UploadPanel({ files, busy, error, progress, onAddFiles, onRemoveFile, onSubmit }: UploadPanelProps) {
+export function UploadPanel({
+  files,
+  busy,
+  error,
+  progress,
+  syntheticOnlyAcknowledged,
+  onAddFiles,
+  onRemoveFile,
+  onSyntheticOnlyAcknowledgedChange,
+  onSubmit,
+}: UploadPanelProps) {
   const inputId = useId();
   const headingId = useId();
+  const acknowledgementId = useId();
   const [dragging, setDragging] = useState(false);
 
   function handleDrop(e: DragEvent<HTMLLabelElement>) {
@@ -38,6 +53,7 @@ export function UploadPanel({ files, busy, error, progress, onAddFiles, onRemove
 
   const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
   const percent = progress ? Math.max(0, Math.min(100, Math.round(progress.percent))) : 0;
+  const canProcess = canProcessUpload(files, busy, DEMO_MODE, syntheticOnlyAcknowledged);
 
   return (
     <section className="w-full max-w-lg" aria-labelledby={headingId}>
@@ -76,7 +92,11 @@ export function UploadPanel({ files, busy, error, progress, onAddFiles, onRemove
           <span className="text-sm text-slate-200">
             Drag PDF files here, or <span className="font-medium text-sky-300 underline underline-offset-4">choose files</span>
           </span>
-          <span className="mt-1 text-xs text-slate-400">PDF only · you can add several</span>
+          <span className="mt-1 text-xs text-slate-400">
+            {DEMO_MODE
+              ? "Text-based synthetic PDFs only · scanned files are not OCR-processed"
+              : "PDF only · you can add several"}
+          </span>
         </label>
 
         {files.length > 0 && (
@@ -116,20 +136,44 @@ export function UploadPanel({ files, busy, error, progress, onAddFiles, onRemove
             : ""}
         </p>
 
+        {DEMO_MODE && (
+          <div className="mt-4 rounded-lg border border-amber-300/40 bg-amber-400/10 p-3">
+            <label htmlFor={acknowledgementId} className="flex cursor-pointer items-start gap-3 text-sm text-amber-50">
+              <input
+                id={acknowledgementId}
+                type="checkbox"
+                required
+                aria-describedby={`${acknowledgementId}-help`}
+                checked={syntheticOnlyAcknowledged}
+                disabled={busy}
+                onChange={(event) => onSyntheticOnlyAcknowledgedChange(event.target.checked)}
+                className="mt-0.5 size-4 shrink-0 accent-amber-300"
+              />
+              <span>
+                <span className="block font-semibold">Required: synthetic documents only</span>
+                <span id={`${acknowledgementId}-help`} className="mt-1 block text-xs text-amber-100">
+                  I will not process confidential borrower records. This acknowledgment cannot detect sensitive content
+                  or inspect, sanitize, or protect selected files.
+                </span>
+              </span>
+            </label>
+          </div>
+        )}
+
         <button
           type="button"
           onClick={onSubmit}
-          disabled={files.length === 0 || busy}
+          disabled={!canProcess}
           className={`mt-5 w-full rounded-lg bg-gradient-to-r from-sky-700 to-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none ${FOCUS_RING}`}
         >
-          Process
+          {DEMO_MODE ? "Extract locally" : "Process"}
         </button>
 
         {progress && (
           <div className="mt-4">
             <div
               role="progressbar"
-              aria-label="Upload progress"
+            aria-label={DEMO_MODE ? "Local processing progress" : "Upload progress"}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={percent}

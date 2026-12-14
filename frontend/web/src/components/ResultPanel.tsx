@@ -5,6 +5,7 @@ import { fmtMoney, fmtPercent, fmtRatio, guarantorSummaryText } from "@/lib/form
 import { exportJobAsCsv, exportJobAsXlsx } from "@/lib/export";
 import { FOCUS_RING, GLASS_CARD, VIEW_HEADING } from "@/lib/ui";
 import { ReviewPanel } from "@/components/ReviewPanel";
+import { DocumentDraftResult } from "@/components/DocumentDraftResult";
 import { DEMO_MODE } from "@/lib/demo/mode";
 
 interface ResultPanelProps {
@@ -27,8 +28,9 @@ const fieldVariants = {
 };
 
 export function ResultPanel({ job, onNewJob }: ResultPanelProps) {
-  const r = job.result;
   const headingId = useId();
+  if (job.document_draft) return <DocumentDraftResult job={job} onNewJob={onNewJob} />;
+  const r = job.result;
 
   // A comparison against the configured threshold, not a verdict (see the review panel).
   const dscrSuffix =

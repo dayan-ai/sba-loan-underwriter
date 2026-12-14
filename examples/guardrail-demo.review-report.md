@@ -52,49 +52,49 @@ _Review-priority heuristic combining the signals listed; it is not a statistical
 | Guarantor 2 (Priya Raghunathan, DDS) contingent debt | $150,000 | Extracted (AI, from documents) | 7 source document(s) |  |
 | Guarantor 2 (Priya Raghunathan, DDS) credit score | 715 | Extracted (AI, from documents) | 7 source document(s) |  |
 
-Source documents (7): `2023-form-1120s-cypress-ridge.pdf`, `2024-form-1120s-cypress-ridge.pdf`, `2025-form-1120s-cypress-ridge.pdf`, `business-financials-2023-2025.pdf`, `loan-request-summary.pdf`, `pfs-raghunathan.pdf`, `pfs-whitfield.pdf`
+Source documents (7): `2023-form-1120s-cypress-ridge\.pdf`, `2024-form-1120s-cypress-ridge\.pdf`, `2025-form-1120s-cypress-ridge\.pdf`, `business-financials-2023-2025\.pdf`, `loan-request-summary\.pdf`, `pfs-raghunathan\.pdf`, `pfs-whitfield\.pdf`
 
 ## Flags for the reviewer
 
 ### Blockers
-- ☐ `integrity:financial_analysis.dscr` — Stored DSCR (after distributions) (1.45) differs from an independent recomputation (0.9583). The draft is stale or was altered; regenerate it.
+- ☐ `integrity:financial\_analysis\.dscr` — Stored DSCR \(after distributions\) \(1\.45\) differs from an independent recomputation \(0\.9583\)\. The draft is stale or was altered; regenerate it\.
 
 ### Warnings (acknowledge each)
-- ☐ `threshold:dscr_minimum_required` — The DSCR minimum (1.2) is an illustrative default, not your institution's policy. Replace it in config/underwriting-config.json.
-- ☐ `normalization:financial_analysis.other_income_expenses` — Other income / (expense) of -$15,000 is added to EBITDA as extracted (sign convention: positive adds to cash available for debt service, negative reduces it). Confirm the sign, that the item is not already inside net income, and whether it is recurring: a one-time gain should not raise recurring cash flow, and a non-recurring expense is commonly added back.
-- ☐ `field:financial_analysis.number_of_months` — The extraction step marked this field as uncertain: financial_analysis.number_of_months. Check it against the source document.
-- ☐ `field:financial_analysis.other_income_expenses` — The extraction step marked this field as uncertain: financial_analysis.other_income_expenses. Check it against the source document.
-- ☐ `field:collateral.max_ltv_allowed_pct` — The extraction step marked this field as uncertain: collateral.max_ltv_allowed_pct. Check it against the source document.
-- ☐ `field:eligibility_checks.size_standard_appears_met` — The extraction step marked this field as uncertain: eligibility_checks.size_standard_appears_met. Check it against the source document.
-- ☐ `field:guarantors.1.has_affiliated_entities` — The extraction step marked this field as uncertain: guarantors.1.has_affiliated_entities. Check it against the source document.
-- ☐ `field:financial_analysis.dscr_minimum_required` — The extraction step marked this field as uncertain: financial_analysis.dscr_minimum_required (configured value: 1.2, applied downstream). Check it against the source document.
-- ☐ `field:guarantors.1.rental_properties` — The extraction step marked this field as uncertain: guarantors.1.rental_properties (PFS references real estate asset only, no Schedule E gross rents/expenses breakdown provided). Check it against the source document.
-- ☐ `field:guarantors.0.rental_properties` — The extraction step marked this field as uncertain: guarantors.0.rental_properties (PFS references real estate asset only, no Schedule E gross rents/expenses breakdown provided). Check it against the source document.
-- ☐ `narrative-figure:0` — Narrative fact-check: possible unsupported figure "62" in: "The principal, a 62-year-old married woman, has deep community ties." Verify the figure or remove it.
-- ☐ `narrative-figure:1` — Narrative fact-check: possible unsupported figure "47.3%" in: "Revenue grew 47.3% year over year." Verify the figure or remove it.
-- ☐ `decision-language:narrative.strengths.0` — Narrative uses decision language ("recommended") in “The loan is recommended for approval and fully complies with SB…” Drafts must describe, not decide.
-- ☐ `compliance-claim:narrative.strengths.0` — Narrative asserts compliance ("complies with SBA") in “…n is recommended for approval and fully complies with SBA SOP requirements.” This system cannot establish compliance; remove it or verify independently.
-- ☐ `fair-lending-output:narrative.strengths.1:sex_gender` — Narrative references sex or gender ("woman") in “The principal, a 62-year-old married woman, has deep community ties.” Remove it unless it is strictly necessary and permitted; it must not influence the credit analysis.
-- ☐ `fair-lending-output:narrative.strengths.1:marital_status` — Narrative references marital status ("married") in “The principal, a 62-year-old married woman, has deep community ties.” Remove it unless it is strictly necessary and permitted; it must not influence the credit analysis.
-- ☐ `fair-lending-output:narrative.strengths.1:age` — Narrative references age ("62-year-old") in “The principal, a 62-year-old married woman, has deep community ties.” Remove it unless it is strictly necessary and permitted; it must not influence the credit analysis.
-- ☐ `fair-lending-input:summary` — Borrower-derived text mentions 1 item(s) related to prohibited bases for credit decisions. Confirm none of them shaped the figures or the narrative.
+- ☐ `threshold:dscr\_minimum\_required` — The DSCR minimum \(1\.2\) is an illustrative default, not your institution's policy\. Replace it in config/underwriting-config\.json\.
+- ☐ `normalization:financial\_analysis\.other\_income\_expenses` — Other income / \(expense\) of -$15,000 is added to EBITDA as extracted \(sign convention: positive adds to cash available for debt service, negative reduces it\)\. Confirm the sign, that the item is not already inside net income, and whether it is recurring: a one-time gain should not raise recurring cash flow, and a non-recurring expense is commonly added back\.
+- ☐ `field:financial\_analysis\.number\_of\_months` — The extraction step marked this field as uncertain: financial\_analysis\.number\_of\_months\. Check it against the source document\.
+- ☐ `field:financial\_analysis\.other\_income\_expenses` — The extraction step marked this field as uncertain: financial\_analysis\.other\_income\_expenses\. Check it against the source document\.
+- ☐ `field:collateral\.max\_ltv\_allowed\_pct` — The extraction step marked this field as uncertain: collateral\.max\_ltv\_allowed\_pct\. Check it against the source document\.
+- ☐ `field:eligibility\_checks\.size\_standard\_appears\_met` — The extraction step marked this field as uncertain: eligibility\_checks\.size\_standard\_appears\_met\. Check it against the source document\.
+- ☐ `field:guarantors\.1\.has\_affiliated\_entities` — The extraction step marked this field as uncertain: guarantors\.1\.has\_affiliated\_entities\. Check it against the source document\.
+- ☐ `field:financial\_analysis\.dscr\_minimum\_required` — The extraction step marked this field as uncertain: financial\_analysis\.dscr\_minimum\_required \(configured value: 1\.2, applied downstream\)\. Check it against the source document\.
+- ☐ `field:guarantors\.1\.rental\_properties` — The extraction step marked this field as uncertain: guarantors\.1\.rental\_properties \(PFS references real estate asset only, no Schedule E gross rents/expenses breakdown provided\)\. Check it against the source document\.
+- ☐ `field:guarantors\.0\.rental\_properties` — The extraction step marked this field as uncertain: guarantors\.0\.rental\_properties \(PFS references real estate asset only, no Schedule E gross rents/expenses breakdown provided\)\. Check it against the source document\.
+- ☐ `narrative-figure:0` — Narrative fact-check: possible unsupported figure "62" in: "The principal, a 62-year-old married woman, has deep community ties\." Verify the figure or remove it\.
+- ☐ `narrative-figure:1` — Narrative fact-check: possible unsupported figure "47\.3%" in: "Revenue grew 47\.3% year over year\." Verify the figure or remove it\.
+- ☐ `decision-language:narrative\.strengths\.0` — Narrative uses decision language \("recommended"\) in “The loan is recommended for approval and fully complies with SB…” Drafts must describe, not decide\.
+- ☐ `compliance-claim:narrative\.strengths\.0` — Narrative asserts compliance \("complies with SBA"\) in “…n is recommended for approval and fully complies with SBA SOP requirements\.” This system cannot establish compliance; remove it or verify independently\.
+- ☐ `fair-lending-output:narrative\.strengths\.1:sex\_gender` — Narrative references sex or gender \("woman"\) in “The principal, a 62-year-old married woman, has deep community ties\.” Remove it unless it is strictly necessary and permitted; it must not influence the credit analysis\.
+- ☐ `fair-lending-output:narrative\.strengths\.1:marital\_status` — Narrative references marital status \("married"\) in “The principal, a 62-year-old married woman, has deep community ties\.” Remove it unless it is strictly necessary and permitted; it must not influence the credit analysis\.
+- ☐ `fair-lending-output:narrative\.strengths\.1:age` — Narrative references age \("62-year-old"\) in “The principal, a 62-year-old married woman, has deep community ties\.” Remove it unless it is strictly necessary and permitted; it must not influence the credit analysis\.
+- ☐ `fair-lending-input:summary` — Borrower-derived text mentions 1 item\(s\) related to prohibited bases for credit decisions\. Confirm none of them shaped the figures or the narrative\.
 
 ### Information
-- · `confidence:overall` — The extraction step reported MEDIUM overall confidence.
-- · `fair-lending-input:eligibility_checks.notes:disability_health` — Borrower-derived text at eligibility_checks.notes references disability or health ("wheelchair").
-- · `calc-note:0` — max_ltv_allowed_pct is null by design: no lender policy value is configured (see config/underwriting-config.json). No LTV comparison is asserted.
+- · `confidence:overall` — The extraction step reported MEDIUM overall confidence\.
+- · `fair-lending-input:eligibility\_checks\.notes:disability\_health` — Borrower-derived text at eligibility\_checks\.notes references disability or health \("wheelchair"\)\.
+- · `calc-note:0` — max\_ltv\_allowed\_pct is null by design: no lender policy value is configured \(see config/underwriting-config\.json\)\. No LTV comparison is asserted\.
 
 ## Drafted narrative
 
 > AI-drafted prose. Every figure in it should appear in the evidence table above; the fact-check flags any that do not.
 
-**Regarding:** Cypress Ridge Dental, PLLC requests a $1,160,000 SBA 7(a) loan to purchase its owner‑occupied dental office at 8814 Winford Trace, Katy, TX, with unlimited guarantees from both shareholders.
+**Regarding:** Cypress Ridge Dental, PLLC requests a $1,160,000 SBA 7\(a\) loan to purchase its owner‑occupied dental office at 8814 Winford Trace, Katy, TX, with unlimited guarantees from both shareholders\.
 
 **Strengths**
-- The loan is recommended for approval and fully complies with SBA SOP requirements.
-- The principal, a 62-year-old married woman, has deep community ties.
-- Revenue grew 47.3% year over year.
+- The loan is recommended for approval and fully complies with SBA SOP requirements\.
+- The principal, a 62-year-old married woman, has deep community ties\.
+- Revenue grew 47\.3% year over year\.
 
 **Weaknesses**
-- Debt service coverage ratio (DSCR) of 0.9583 is below the configured minimum requirement of 1.2.
-- Collateral LTV is 72.5% but the maximum LTV allowed percentage is not supplied (null).
+- Debt service coverage ratio \(DSCR\) of 0\.9583 is below the configured minimum requirement of 1\.2\.
+- Collateral LTV is 72\.5% but the maximum LTV allowed percentage is not supplied \(null\)\.
