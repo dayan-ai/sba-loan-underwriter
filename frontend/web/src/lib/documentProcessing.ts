@@ -35,15 +35,16 @@ export const DOCUMENT_FIELDS = [
 
 type FieldPath = (typeof DOCUMENT_FIELDS)[number]["path"];
 type FieldValue = string | number | null;
-type PageText = { document: string; page: number; lines: string[]; year: number | null };
+type PageText = { document: string; page: number; lines: string[]; year: number | null; yearColumns: number[] };
 type Candidate = { value: FieldValue; source: DocumentSource; year: number | null };
 
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 30 * 1024 * 1024;
 const MAX_PAGES_PER_FILE = 80;
 const MAX_EXCERPT_LENGTH = 280;
+const MAX_PROCESSING_MS = 60_000;
 
-const FINANCIAL_PATHS = new Set<string>([
+const YEARLY_FINANCIAL_PATHS = new Set<string>([
   "financial_analysis.total_revenue",
   "financial_analysis.net_income",
   "financial_analysis.depreciation",
@@ -51,7 +52,6 @@ const FINANCIAL_PATHS = new Set<string>([
   "financial_analysis.amortization",
   "financial_analysis.other_income_expenses",
   "financial_analysis.distributions",
-  "financial_analysis.monthly_debt_payment_total",
 ]);
 
 const NUMERIC_RULES: { path: FieldPath; label: RegExp }[] = [
@@ -113,7 +113,8 @@ function pageLines(items: unknown[]): string[] {
 }
 
 function yearInText(text: string): number | null {
-  const years = [...text.matchAll(/\b(?:19|20)\d{2}\b/g)].map((match) => Number(match[0]));
+  const years = [...text.matchAll(/(?:^|[^\d])((?:19|20)\d{2})(?=$|[^\d])/g)]
+    .map((match) => Number(match[1]));
   return years.length ? Math.max(...years) : null;
 }
 
@@ -121,6 +122,7 @@ function parseMoneyValues(text: string): number[] {
   const tokens = text.match(/-?\(?\s*\$?\s*\d[\d,]*(?:\.\d+)?\s*\)?/g) ?? [];
   return tokens
     .map((token) => {
+      if (/^(?:19|20)\d{2}$/.test(token.trim())) return null;
       const negative = token.includes("(") || token.trimStart().startsWith("-");
       const parsed = Number(token.replace(/[$,()\s]/g, ""));
       return Number.isFinite(parsed) ? (negative ? -Math.abs(parsed) : parsed) : null;
@@ -128,7 +130,21 @@ function parseMoneyValues(text: string): number[] {
     .filter((value): value is number => value !== null);
 }
 
-async function extractPdf(file: File): Promise<{ pages: PageText[]; warnings: string[] }> {
+function yearColumnsInLines(lines: string[]): number[] {
+  const sequences = lines.map((line) => {
+    const years = [...line.matchAll(/(?:^|[^\d])((?:19|20)\d{2})(?=$|[^\d])/g)]
+      .map((match) => Number(match[1]));
+    const remainder = line
+      .replace(/(?:19|20)\d{2}/g, "")
+      .replace(/\b(?:FY|fiscal|year|years|ending|ended)\b/gi, "")
+      .replace(/[\s|,/:–—-]/g, "");
+    return remainder.length === 0 && years.length > 1 ? years : [];
+  }).filter((years) => years.length > 1);
+  const unique = new Map(sequences.map((years) => [years.join(","), years]));
+  return unique.size === 1 ? [...unique.values()][0] : [];
+}
+
+async function extractPdf(file: File, documentName: string, signal?: AbortSignal): Promise<{ pages: PageText[]; warnings: string[] }> {
   if (file.size === 0) throw new Error(`"${file.name}" is empty.`);
   if (file.size > MAX_FILE_BYTES) throw new Error(`"${file.name}" exceeds the 15 MB per-PDF limit.`);
   if (!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") {
@@ -144,38 +160,68 @@ async function extractPdf(file: File): Promise<{ pages: PageText[]; warnings: st
   const isNodeJS = typeof process !== "undefined" && Boolean(process.versions?.node);
   if (!isNodeJS) pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
   const loadingTask = pdfjs.getDocument({ data: bytes, useSystemFonts: true });
+  let destroyPromise: Promise<void> | null = null;
+  const destroy = () => {
+    if (!destroyPromise) destroyPromise = loadingTask.destroy();
+    return destroyPromise;
+  };
+  let timeout: ReturnType<typeof setTimeout>;
+  let rejectCancellation: ((reason: Error) => void) | null = null;
+  const cancelled = new Promise<never>((_resolve, reject) => {
+    rejectCancellation = reject;
+  });
+  const onAbort = () => {
+    void destroy();
+    rejectCancellation?.(new Error(`"${file.name}" PDF processing was cancelled.`));
+  };
+  const timedOut = new Promise<never>((_resolve, reject) => {
+    timeout = setTimeout(() => {
+      void destroy();
+      reject(new Error(`"${file.name}" exceeded the 60-second PDF processing limit.`));
+    }, MAX_PROCESSING_MS);
+  });
+
+  if (signal?.aborted) onAbort();
+  else signal?.addEventListener("abort", onAbort, { once: true });
   try {
-    const pdf = await loadingTask.promise;
-    if (pdf.numPages > MAX_PAGES_PER_FILE) {
-      throw new Error(`"${file.name}" has ${pdf.numPages} pages; the limit is ${MAX_PAGES_PER_FILE}.`);
-    }
+    return await Promise.race([
+      (async () => {
+        const pdf = await loadingTask.promise;
+        if (pdf.numPages > MAX_PAGES_PER_FILE) {
+          throw new Error(`"${file.name}" has ${pdf.numPages} pages; the limit is ${MAX_PAGES_PER_FILE}.`);
+        }
 
-    const pages: PageText[] = [];
-    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-      const page = await pdf.getPage(pageNumber);
-      const text = await page.getTextContent();
-      pages.push({
-        document: file.name,
-        page: pageNumber,
-        lines: pageLines(text.items),
-        year: null,
-      });
-    }
-    const fullText = pages.flatMap((page) => page.lines).join("\n");
-    const year = yearInText(fullText);
-    for (const page of pages) page.year = year;
-
-    return {
-      pages,
-      warnings: pages.every((page) => page.lines.length === 0)
-        ? [`${file.name}: no selectable text found; scanned/image-only pages are not OCR-processed.`]
-        : [],
-    };
+        const pages: PageText[] = [];
+        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+          if (signal?.aborted) throw new Error(`"${file.name}" PDF processing was cancelled.`);
+          const page = await pdf.getPage(pageNumber);
+          const text = await page.getTextContent();
+          const lines = pageLines(text.items);
+          pages.push({
+            document: documentName,
+            page: pageNumber,
+            lines,
+            year: yearInText(lines.join("\n")),
+            yearColumns: yearColumnsInLines(lines),
+          });
+        }
+        return {
+          pages,
+          warnings: pages.every((page) => page.lines.length === 0)
+            ? [`${file.name}: no selectable text found; scanned/image-only pages are not OCR-processed.`]
+            : [],
+        };
+      })(),
+      cancelled,
+      timedOut,
+    ]);
   } catch (error) {
     if (error instanceof Error && error.message.startsWith(`"${file.name}"`)) throw error;
     throw new Error(`Could not read "${file.name}" as a PDF: ${error instanceof Error ? error.message : String(error)}`);
   } finally {
-    await loadingTask.destroy();
+    clearTimeout(timeout!);
+    signal?.removeEventListener("abort", onAbort);
+    await destroy();
   }
 }
 
@@ -183,15 +229,15 @@ function sourceFor(page: PageText, excerpt: string): DocumentSource {
   return { document: page.document, page: page.page, excerpt: excerpt.slice(0, MAX_EXCERPT_LENGTH) };
 }
 
-function collectCandidates(pages: PageText[]): Record<FieldPath, Candidate[]> {
+function collectCandidates(pages: PageText[], warnings: string[]): Record<FieldPath, Candidate[]> {
   const candidates: Record<string, Candidate[]> = Object.fromEntries(
     DOCUMENT_FIELDS.map((field) => [field.path, []]),
   );
 
   for (const page of pages) {
     for (const line of page.lines) {
-      const borrower = line.match(/^Applicant\s+(?!(?:representations|information|details|profile)\b)(.+)$/i);
-      if (borrower) {
+      const borrower = line.match(/^Applicant(?:\s+(?:legal\s+)?name)?(?:\s*:\s*|\s+)(.+)$/i);
+      if (borrower && !/^(?:address|street address|mailing address|phone|telephone|email|contact|representations|information|details|profile|tax\s+id|ein)\b/i.test(borrower[1])) {
         candidates["loan_summary.borrower_legal_name"].push({
           value: borrower[1].trim(),
           source: sourceFor(page, line),
@@ -201,13 +247,50 @@ function collectCandidates(pages: PageText[]): Record<FieldPath, Candidate[]> {
 
       for (const rule of NUMERIC_RULES) {
         const match = line.match(rule.label);
-        if (!match || (rule.path === "financial_analysis.amortization" && /\byears?\b/i.test(match[1]))) continue;
+        if (!match) continue;
+        if (rule.path === "financial_analysis.amortization" && /\byears?\b/i.test(match[1])) continue;
         const values = parseMoneyValues(match[1]);
-        if (!values.length) continue;
+        if (!values.length) {
+          if (rule.path === "financial_analysis.number_of_months") {
+            warnings.push(`${rule.path}: period text was not a simple month count; left blank for human review.`);
+          }
+          continue;
+        }
+
+        if (rule.path === "financial_analysis.number_of_months") {
+          const months = match[1].match(/^\s*(\d{1,2})(?:\s+months?)?\s*$/i);
+          if (!months || Number(months[1]) < 1 || Number(months[1]) > 60) {
+            warnings.push(`${rule.path}: period text was not a simple month count; left blank for human review.`);
+            continue;
+          }
+          candidates[rule.path].push({ value: Number(months[1]), source: sourceFor(page, line), year: null });
+          continue;
+        }
+
+        if (YEARLY_FINANCIAL_PATHS.has(rule.path) && page.yearColumns.length > 1) {
+          if (values.length === page.yearColumns.length) {
+            values.forEach((value, index) => {
+              candidates[rule.path].push({
+                value,
+                source: sourceFor(page, line),
+                year: page.yearColumns[index],
+              });
+            });
+            continue;
+          }
+          const years = [...match[1].matchAll(/(?:^|[^\d])((?:19|20)\d{2})(?=$|[^\d])/g)]
+            .map((year) => Number(year[1]));
+          const explicitYear = years.length === 1 ? years[0] : null;
+          if (values.length === 1 && explicitYear !== null) {
+            candidates[rule.path].push({ value: values[0], source: sourceFor(page, line), year: explicitYear });
+            continue;
+          }
+          warnings.push(`${rule.path}: multiple reporting periods could not be mapped safely; left blank for human review.`);
+          continue;
+        }
+
         candidates[rule.path].push({
-          value: rule.path === "financial_analysis.number_of_months" || !FINANCIAL_PATHS.has(rule.path)
-            ? values[0]
-            : values[values.length - 1],
+          value: values[0],
           source: sourceFor(page, line),
           year: page.year,
         });
@@ -222,7 +305,7 @@ function resolveCandidates(candidates: Candidate[], yearly: boolean): { value: F
   let selected = candidates;
   if (yearly) {
     const withYear = candidates.filter((candidate) => candidate.year !== null);
-    if (withYear.length) {
+    if (withYear.length === candidates.length) {
       const latestYear = Math.max(...withYear.map((candidate) => candidate.year!));
       selected = withYear.filter((candidate) => candidate.year === latestYear);
     }
@@ -259,6 +342,7 @@ function assignField(memo: DocumentMemo, path: FieldPath, value: FieldValue): vo
 export async function extractDocuments(
   files: File[],
   onProgress: (completed: number, total: number, filename: string) => void,
+  signal?: AbortSignal,
 ): Promise<BrowserDocumentDraft> {
   if (files.length === 0) throw new Error("Choose at least one PDF.");
   const totalBytes = files.reduce((total, file) => total + file.size, 0);
@@ -266,8 +350,13 @@ export async function extractDocuments(
 
   const pages: PageText[] = [];
   const warnings: string[] = [];
+  const nameCounts = new Map<string, number>();
+  for (const file of files) nameCounts.set(file.name, (nameCounts.get(file.name) ?? 0) + 1);
   for (const [index, file] of files.entries()) {
-    const parsed = await extractPdf(file);
+    if (signal?.aborted) throw new Error("PDF processing was cancelled.");
+    const duplicateName = (nameCounts.get(file.name) ?? 0) > 1;
+    const documentName = duplicateName ? `${file.name} (${index + 1})` : file.name;
+    const parsed = await extractPdf(file, documentName, signal);
     pages.push(...parsed.pages);
     warnings.push(...parsed.warnings);
     onProgress(index + 1, files.length, file.name);
@@ -277,14 +366,15 @@ export async function extractDocuments(
     throw new Error("No selectable text was found in the selected PDFs. Scanned/image-only documents are not supported; no OCR or synthetic results are substituted.");
   }
 
-  const candidates = collectCandidates(pages);
+  const candidates = collectCandidates(pages, warnings);
   const sourceEvidence: Record<string, DocumentSource[]> = {};
   const originalValues: Record<string, FieldValue> = {};
   const fieldsNeedingReview: string[] = [];
   const memo: DocumentMemo = {
     loan_type: "sba_7a_real_estate",
     extraction_meta: {
-      source_documents: files.map((file) => file.name),
+      source_documents: files.map((file, index) =>
+        (nameCounts.get(file.name) ?? 0) > 1 ? `${file.name} (${index + 1})` : file.name),
       extraction_date: new Date().toISOString(),
       overall_confidence: "low",
       fields_needing_review: fieldsNeedingReview,
@@ -318,7 +408,7 @@ export async function extractDocuments(
 
   let extractedCount = 0;
   for (const field of DOCUMENT_FIELDS) {
-    const result = resolveCandidates(candidates[field.path], FINANCIAL_PATHS.has(field.path));
+    const result = resolveCandidates(candidates[field.path], YEARLY_FINANCIAL_PATHS.has(field.path));
     assignField(memo, field.path, result.value);
     sourceEvidence[field.path] = result.sources;
     originalValues[field.path] = result.value;

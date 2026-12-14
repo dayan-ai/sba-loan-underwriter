@@ -47,6 +47,7 @@ function downloadReport(job: JobStatusResponse): void {
     title: "Evidence-backed underwriting draft",
     memo: job.document_draft.memo,
     provenanceNote: warningNote,
+    borrowerReferences: job.document_draft.sourceEvidence["loan_summary.borrower_legal_name"] ?? [],
   });
   const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
   const link = document.createElement("a");
@@ -81,7 +82,7 @@ export function DocumentDraftResult({ job: initialJob, onNewJob }: DocumentDraft
     }
     return next;
   }, [documentDraft.memo, values]);
-  const calculations = recompute(previewMemo);
+  const calculations = recompute(documentDraft.memo);
 
   async function applyEdits() {
     if (invalidFields.length || updating) return;
@@ -163,8 +164,9 @@ export function DocumentDraftResult({ job: initialJob, onNewJob }: DocumentDraft
                         type={field.kind === "number" ? "number" : "text"}
                         step={field.path === "financial_analysis.number_of_months" ? "1" : "any"}
                         value={values[field.path]}
+                        disabled={updating}
                         onChange={(event) => setValues((current) => ({ ...current, [field.path]: event.target.value }))}
-                        className={`w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-slate-100 ${FOCUS_RING}`}
+                        className={`w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-slate-100 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
                       />
                       {sources.length ? (
                         <ul className="mt-2 space-y-2">
@@ -203,7 +205,8 @@ export function DocumentDraftResult({ job: initialJob, onNewJob }: DocumentDraft
             <button
               type="button"
               onClick={() => downloadReport(job)}
-              className={`rounded-lg bg-amber-700 px-3.5 py-1.5 text-sm font-medium text-white transition hover:brightness-105 ${FOCUS_RING}`}
+              disabled={updating}
+              className={`rounded-lg bg-amber-700 px-3.5 py-1.5 text-sm font-medium text-white transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING}`}
             >
               Download evidence-backed report (.md)
             </button>

@@ -47,6 +47,7 @@ export default function Home() {
 
   async function handleSignOut() {
     setSigningOut(true);
+    flow.reset();
     await signOut();
     router.replace("/login");
   }

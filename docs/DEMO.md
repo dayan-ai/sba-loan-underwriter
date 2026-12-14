@@ -6,13 +6,14 @@ The public demo is a static Next.js export with no backend. It accepts actual te
 
 - Requires a user acknowledgment that the selected documents are synthetic and contain no confidential borrower records. The acknowledgment resets whenever files are added or removed; it cannot detect sensitive content.
 - Accepts user-selected PDFs and processes their bytes in the browser. The files are not uploaded or persisted.
-- Extracts only supported labels from selectable PDF text. Each matched value includes its source filename, page number and text excerpt; conflicting values and unsupported fields remain blank and are marked for review.
+- Extracts only supported labels from selectable PDF text. Each matched value includes its source filename, page number and text excerpt; duplicate filenames are disambiguated. Conflicting values, unrecognized reporting periods, and unsupported fields remain blank and are marked for review.
 - Recomputes EBITDA, annual debt service, DSCR and LTV using `review/evidence.mjs`. No lender threshold is assumed or configured in the hosted demo.
 - Lets a reviewer edit extracted values, inspect their source excerpts, refresh calculations and the evidence ledger, acknowledge review flags, and record a draft-only review in browser memory.
 - Downloads an evidence-backed Markdown report containing calculations, review flags, field citations and the human-review notice.
 - Keeps the synthetic-only and no-credit-decision warnings visible throughout the workflow.
+- Requires a secure browser context (HTTPS or localhost) for SHA-256 review fingerprints; parsing stops visibly if fingerprinting is unavailable.
 
-The synthetic fixtures in `synthetic/out/cypress-ridge/` can be used to exercise the parser. Other text-based layouts may have no matching fields; the demo will leave them blank instead of guessing. Scanned/image-only PDFs are not OCR-processed. If no selected PDF contains selectable text, processing stops with an explicit error.
+The synthetic fixtures in `synthetic/out/cypress-ridge/` can be used to exercise the parser. Other text-based layouts may have no matching fields; the demo will leave them blank instead of guessing. Scanned/image-only PDFs are not OCR-processed. Each PDF is limited to 15 MB, 80 pages and 60 seconds of processing; the combined selection is limited to 30 MB. If no selected PDF contains selectable text, processing stops with an explicit error.
 
 ## What it is not
 

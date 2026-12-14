@@ -57,6 +57,8 @@ export function useLoanJobFlow() {
   const [busy, setBusy] = useState(false); // true from Process click until the job exists (or the attempt fails)
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [progress, setProgress] = useState<UploadProgress | null>(null);
+  const attemptRef = useRef(0);
+  const processingControllerRef = useRef<AbortController | null>(null);
 
   // Leaving mid-upload would silently abandon the files already sent.
   useEffect(() => {
@@ -92,6 +94,10 @@ export function useLoanJobFlow() {
   }, []);
 
   const reset = useCallback(() => {
+    attemptRef.current += 1;
+    processingControllerRef.current?.abort();
+    processingControllerRef.current = null;
+    setBusy(false);
     dispatchSelection({ type: "reset" });
     setUploadError(null);
     setProgress(null);
@@ -100,6 +106,10 @@ export function useLoanJobFlow() {
 
   const submit = useCallback(async () => {
     if (!canProcessUpload(files, busy, DEMO_MODE, syntheticOnlyAcknowledged)) return;
+    const attempt = ++attemptRef.current;
+    const isCurrentAttempt = () => attempt === attemptRef.current;
+    const controller = new AbortController();
+    processingControllerRef.current = controller;
     setBusy(true);
     setUploadError(null);
     const selected = files.slice();
@@ -107,14 +117,18 @@ export function useLoanJobFlow() {
       if (DEMO_MODE) {
         setProgress({ text: "Reading PDFs locally in this browser…", percent: 0 });
         const draft = await extractDocuments(selected, (completed, total, filename) => {
+          if (!isCurrentAttempt()) return;
           setProgress({
             text: `Read ${filename} locally — ${completed} of ${total} PDFs`,
             percent: (completed / total) * 90,
           });
-        });
+        }, controller.signal);
+        if (!isCurrentAttempt()) return;
         setProgress({ text: "Building calculations and evidence locally…", percent: 95 });
         const localJob = await buildDocumentJob(draft, "pending");
+        if (!isCurrentAttempt()) return;
         const job = await createDocumentJob(localJob);
+        if (!isCurrentAttempt()) return;
         dispatchSelection({ type: "reset" });
         setView({ kind: "status", jobId: job.job_id, status: "uploaded", reconnecting: false });
         return;
@@ -122,11 +136,13 @@ export function useLoanJobFlow() {
 
       setProgress({ text: "Preparing upload…", percent: 0 });
       const issued = await createUploadTickets(selected.map((f) => ({ filename: f.name, size: f.size })));
+      if (!isCurrentAttempt()) return;
       if (!Array.isArray(issued.uploads) || issued.uploads.length !== selected.length) {
         throw new Error("Unexpected response while preparing the upload.");
       }
 
       await uploadAll(selected, issued.uploads, (loaded, total, done) => {
+        if (!isCurrentAttempt()) return;
         setProgress({
           text:
             `Uploading ${fmtBytes(loaded)} of ${fmtBytes(total)} — ` +
@@ -139,17 +155,22 @@ export function useLoanJobFlow() {
       setProgress({ text: "Starting analysis…", percent: 100 });
       const job = await createJob(issued.ticket);
 
+      if (!isCurrentAttempt()) return;
       dispatchSelection({ type: "reset" });
       setView({ kind: "status", jobId: job.job_id, status: "uploaded", reconnecting: false });
     } catch (err) {
+      if (!isCurrentAttempt()) return;
       if (err instanceof SessionExpiredError) {
         router.replace("/login");
         return;
       }
       setUploadError(errorMessage(err));
     } finally {
-      setBusy(false);
-      setProgress(null);
+      if (isCurrentAttempt()) {
+        processingControllerRef.current = null;
+        setBusy(false);
+        setProgress(null);
+      }
     }
   }, [files, busy, router, syntheticOnlyAcknowledged]);
 

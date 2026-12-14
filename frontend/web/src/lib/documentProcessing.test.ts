@@ -15,6 +15,34 @@ async function syntheticFiles(): Promise<File[]> {
   }));
 }
 
+function textPdf(name: string, lines: { text: string; x: number; y: number }[]): File {
+  const escapePdfString = (value: string) => value.replace(/[\\()]/g, "\\$&");
+  const stream = [
+    "BT",
+    "/F1 12 Tf",
+    ...lines.map(({ text, x, y }) => `1 0 0 1 ${x} ${y} Tm (${escapePdfString(text)}) Tj`),
+    "ET",
+  ].join("\n");
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${new TextEncoder().encode(stream).length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let contents = "%PDF-1.4\n";
+  const offsets = [0];
+  for (const [index, object] of objects.entries()) {
+    offsets.push(new TextEncoder().encode(contents).length);
+    contents += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  }
+  const xrefOffset = new TextEncoder().encode(contents).length;
+  contents += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  contents += offsets.slice(1).map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
+  contents += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return new File([new TextEncoder().encode(contents)], name, { type: "application/pdf" });
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -77,5 +105,52 @@ describe("browser-side PDF processing", () => {
   it("rejects a renamed non-PDF and does not fall back to a canned case", async () => {
     const counterfeit = new File(["not a PDF"], "loan-request-summary.pdf", { type: "application/pdf" });
     await expect(extractDocuments([counterfeit], () => undefined)).rejects.toThrow(/valid PDF file/);
+  });
+
+  it("disambiguates duplicate PDF filenames in source references", async () => {
+    const [file] = await syntheticFiles();
+    const draft = await extractDocuments([file, file], () => undefined);
+    expect(draft.memo.extraction_meta.source_documents).toEqual([
+      "loan-request-summary.pdf (1)",
+      "loan-request-summary.pdf (2)",
+    ]);
+    expect(draft.sourceEvidence["loan_summary.borrower_legal_name"].map((source) => source.document)).toEqual([
+      "loan-request-summary.pdf (1)",
+      "loan-request-summary.pdf (2)",
+    ]);
+  });
+
+  it("maps newest-first year columns, excludes trailing years, and rejects date ranges as month counts", async () => {
+    const file = textPdf("newest-first.pdf", [
+      { text: "Applicant legal name: Synthetic Borrower LLC", x: 50, y: 700 },
+      { text: "Applicant Address: 123 Example Street", x: 50, y: 680 },
+      { text: "FY2025", x: 250, y: 650 },
+      { text: "FY2024", x: 350, y: 650 },
+      { text: "FY2023", x: 450, y: 650 },
+      { text: "Total revenue", x: 50, y: 620 },
+      { text: "2,840,000", x: 250, y: 620 },
+      { text: "2,655,000", x: 350, y: 620 },
+      { text: "2,410,000", x: 450, y: 620 },
+      { text: "Total revenue $2,840,000 for 2025", x: 50, y: 600 },
+      { text: "Net income", x: 50, y: 580 },
+      { text: "525,000", x: 250, y: 580 },
+      { text: "477,000", x: 350, y: 580 },
+      { text: "398,000", x: 450, y: 580 },
+      { text: "Total monthly debt service 10,000", x: 50, y: 560 },
+      { text: "Period covered 01/01/2025 - 12/31/2025", x: 50, y: 540 },
+    ]);
+
+    const draft = await extractDocuments([file], () => undefined);
+    expect(draft.memo.loan_summary.borrower_legal_name).toBe("Synthetic Borrower LLC");
+    expect(draft.memo.financial_analysis).toMatchObject({
+      total_revenue: 2_840_000,
+      net_income: 525_000,
+      monthly_debt_payment_total: 10_000,
+      number_of_months: null,
+    });
+    expect(draft.sourceEvidence["financial_analysis.total_revenue"]).toHaveLength(2);
+    expect(draft.warnings).toContain(
+      "financial_analysis.number_of_months: period text was not a simple month count; left blank for human review.",
+    );
   });
 });

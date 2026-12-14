@@ -115,6 +115,7 @@ describe("public browser-local document flow", () => {
 
     await api.logout();
     await expect(api.me()).rejects.toBeInstanceOf(api.SessionExpiredError);
+    await expect(api.createDocumentJob(localJob())).rejects.toBeInstanceOf(api.SessionExpiredError);
     await api.login("", "");
     await expect(api.getJob(job_id)).rejects.toMatchObject({ status: 404 });
     expect(fetchSpy).not.toHaveBeenCalled();

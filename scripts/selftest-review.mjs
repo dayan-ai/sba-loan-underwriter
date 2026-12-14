@@ -246,6 +246,16 @@ check('report escapes untrusted HTML in source excerpts', !renderReviewMarkdown(
   ...packet,
   evidence: [{ ...packet.evidence[0], source_references: [{ document: 'return.pdf', page: 3, excerpt: '<script>alert(1)</script>' }] }],
 }, { memo: base }).includes('<script>'), '');
+const deceptiveMarkdown = renderReviewMarkdown({
+  ...packet,
+  evidence: [{ ...packet.evidence[0], source_references: [{ document: 'return.pdf', page: 3, excerpt: '![open](https://example.test)' }] }],
+}, { memo: base });
+check('report source excerpts cannot create Markdown links or images', !deceptiveMarkdown.includes('![open](https://example.test)'), '');
+check('borrower name source is included in the report', renderReviewMarkdown(packet, {
+  memo: { ...base, loan_summary: { borrower_legal_name: 'Synthetic Borrower', loan_amount_requested: 1 } },
+  borrowerReferences: [{ document: 'request.pdf', page: 1, excerpt: 'Applicant: Synthetic Borrower' }],
+}).includes('Borrower source:'), '');
+check('report cells use readable separators instead of escaped HTML tags', !md.includes('&lt;br&gt;'), '');
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nall checks passed');
 process.exit(failed ? 1 : 0);

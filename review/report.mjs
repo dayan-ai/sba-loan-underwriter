@@ -9,6 +9,9 @@ const cell = (v) => String(v === null || v === undefined ? '—' : v)
   .replace(/</g, '&lt;')
   .replace(/>/g, '&gt;')
   .replace(/\|/g, '\\|')
+  .replace(/\[/g, '&#91;')
+  .replace(/\]/g, '&#93;')
+  .replace(/!/g, '&#33;')
   .replace(/\r?\n/g, ' ');
 const inline = (v) => cell(v).replace(/([\\`*_{}\[\]()#+.!])/g, '\\$1');
 
@@ -50,7 +53,7 @@ function evidenceTable(evidence) {
     const citations = Array.isArray(e.source_references)
       ? e.source_references.map((source) => `Source: p. ${source.page} · ${source.document} · “${source.excerpt}”`).join('; ')
       : '';
-    const how = [calculation, citations].filter(Boolean).join('<br>');
+    const how = [calculation, citations].filter(Boolean).join(' — ');
     const review = e.needs_review ? '⚠ ' + e.review_reasons.join('; ') : '';
     return `| ${cell(e.label)} | ${cell(formatValue(e.value, e.unit))} | ${cell(PROVENANCE_LABEL[e.provenance] || e.provenance)} | ${cell(how)} | ${cell(review)} |`;
   });
@@ -84,12 +87,15 @@ function narrativeSection(memo) {
 
 /**
  * @param {Record<string, any>} packet  a buildReviewPacket() result
- * @param {{ title?: string, memo?: Record<string, any>, provenanceNote?: string }} [options]
+ * @param {{ title?: string, memo?: Record<string, any>, provenanceNote?: string, borrowerReferences?: Array<{ document: string, page: number, excerpt: string }> }} [options]
  * @returns {string}
  */
-export function renderReviewMarkdown(packet, { title, memo, provenanceNote } = {}) {
+export function renderReviewMarkdown(packet, { title, memo, provenanceNote, borrowerReferences = [] } = {}) {
   const summary = (memo && memo.loan_summary) || {};
   const req = packet.review_requirements;
+  const borrowerSources = Array.isArray(borrowerReferences)
+    ? borrowerReferences.map((source) => `Source: p. ${source.page} · ${source.document} · “${source.excerpt}”`)
+    : [];
   return [
     `# ${title || 'Underwriting review report'}`,
     '',
@@ -97,6 +103,7 @@ export function renderReviewMarkdown(packet, { title, memo, provenanceNote } = {
     '',
     provenanceNote ? provenanceNote + '\n' : '',
     `- **Borrower:** ${inline(summary.borrower_legal_name || '—')}`,
+    ...borrowerSources.map((source) => `- **Borrower source:** ${inline(source)}`),
     `- **Loan amount requested:** ${formatValue(summary.loan_amount_requested, 'usd')}`,
     `- **Status:** \`${packet.status}\` · automated credit decision: \`${packet.automated_credit_decision}\``,
     `- **Review priority (uncertainty):** ${packet.uncertainty.level.toUpperCase()} (score ${packet.uncertainty.score}) — ${packet.uncertainty.reasons.join('; ') || 'no signals'}`,

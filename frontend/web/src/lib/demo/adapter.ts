@@ -74,6 +74,7 @@ export async function createUploadTickets(): Promise<UploadTicketResponse> {
 
 /** Keep actual uploaded PDF contents out of the adapter; it stores only the parsed draft in memory. */
 export async function createDocumentJob(response: JobStatusResponse): Promise<CreateJobResponse> {
+  if (state.signedOut) throw new SessionExpiredError();
   if (!response.document_draft || !response.review_packet || response.status !== "done") {
     throw new ApiError("A completed browser-processed draft is required.", 400);
   }
