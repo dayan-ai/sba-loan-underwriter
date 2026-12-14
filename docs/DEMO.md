@@ -13,7 +13,17 @@ The public demo is a static Next.js export with no backend. It accepts actual te
 - Keeps the synthetic-only and no-credit-decision warnings visible throughout the workflow.
 - Requires a secure browser context (HTTPS or localhost) for SHA-256 review fingerprints; parsing stops visibly if fingerprinting is unavailable.
 
-The synthetic fixtures in `synthetic/out/cypress-ridge/` can be used to exercise the parser. Other text-based layouts may have no matching fields; the demo will leave them blank instead of guessing. Scanned/image-only PDFs are not OCR-processed. Each PDF is limited to 15 MB, 80 pages and 60 seconds of processing; the combined selection is limited to 30 MB. If no selected PDF contains selectable text, processing stops with an explicit error.
+The synthetic fixtures in `synthetic/out/cypress-ridge/` (7 PDFs) and `synthetic/out/trailhead-projection/` (4 PDFs) exercise the parser; the same files are in each release's `synthetic-pdfs` ZIP, and the reports the demo produces for them are in [`examples/browser-demo/`](../examples/browser-demo/). On the projection case, projected income is deliberately left blank: projections are not historical results. Other text-based layouts may have no matching fields; the demo will leave them blank instead of guessing. Scanned/image-only PDFs are not OCR-processed. Each PDF is limited to 15 MB, 80 pages and 60 seconds of processing; the combined selection is limited to 30 MB. If no selected PDF contains selectable text, processing stops with an explicit error.
+
+## How values are read
+
+- **Borrower name:** `Applicant: X`, `Applicant legal name: X`, `Borrower legal name: X`, or the table form `Applicant X` when X carries a legal-entity marker (LLC, PLLC, Inc., Corp., LP, Ltd., DBA, ...). Headings such as "Applicant Summary" or a bare "Applicant legal name" are ignored. Names that differ only in case or punctuation agree; genuinely different names leave the field blank with every source cited.
+- **Amounts:** `$`, thousands separators, `(15,000)` and `-15,000` negatives. Suffixes `k`/`thousand`, `MM`/`mn`/`million` and `bn`/`billion` are scaled (`$1.5k` = 1,500). These are refused with a named reason and left blank: an ambiguous `M` or `B`, a percentage, a non-USD currency, an unrecognised format such as `12e3` or `1,23,456`, and any page that states "(in thousands)" or "(in millions)".
+- **Years:** dates and years with context (`FY2025`, `for 2025`, `11/2025`) are periods. A lone four-digit figure after a financial label (for example `2050`) is kept as a dollar amount and flagged for confirmation.
+
+## Run it locally
+
+Download `sba-loan-underwriter-<tag>-browser-demo.zip` from a [release](https://github.com/dayan-ai/sba-loan-underwriter/releases), unzip it and run `node serve.mjs` (Node.js 22+, no install step), then open `http://localhost:8080/`. From a checkout: `npm run build:demo` in `frontend/web`, then `node scripts/serve-static.mjs out`.
 
 ## What it is not
 
