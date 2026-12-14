@@ -112,22 +112,73 @@ function pageLines(items: unknown[]): string[] {
     .filter(Boolean);
 }
 
-function yearInText(text: string): number | null {
-  const years = [...text.matchAll(/(?:^|[^\d])((?:19|20)\d{2})(?=$|[^\d])/g)]
-    .map((match) => Number(match[1]));
+const YEAR_PATTERN = /(?:^|[^\d])((?:19|20)\d{2})(?=$|[^\d])/g;
+// Dates and years with explicit context ("FY2025", "for 2025", "11/2025") are periods, never amounts.
+const DATE_PATTERN = /\b(?:\d{1,2}[/-]\d{1,2}[/-](?:\d{4}|\d{2})|\d{1,2}[/-](?:19|20)\d{2}|(?:19|20)\d{2}-\d{2}-\d{2})\b/g;
+const YEAR_CONTEXT_PATTERN = /\b(?:FY|fiscal(?:\s+year)?|tax\s+year|year|for|in|ended|ending|through|as\s+of|since|from|to)\s*'?((?:19|20)\d{2})\b/gi;
+const CURRENCY = String.raw`(?:US\$|\$|USD|€|£|¥|₹|EUR|GBP|CAD|AUD|JPY|INR)`;
+const AMOUNT_TOKEN = new RegExp(
+  String.raw`(?<![\w.,])(?<cur1>${CURRENCY})?\s*(?<open>\()?\s*(?<neg>[-−])?\s*(?<cur2>${CURRENCY})?\s*` +
+    String.raw`(?<num>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?!,?\d)` +
+    String.raw`(?:\s*(?<suffix>thousand|million|billion|MM|mm|mn|bn|k|K|M|m|B|b|%|percent)(?![A-Za-z]))?\s*(?<close>\))?`,
+  "g",
+);
+const SUFFIX_SCALE: Record<string, number> = { k: 1e3, thousand: 1e3, mm: 1e6, mn: 1e6, million: 1e6, bn: 1e9, billion: 1e9 };
+const AMBIGUOUS_SUFFIXES = new Set(["M", "m", "B", "b"]);
+const SCALED_STATEMENT = /\(\s*(?:\$|usd)?\s*in\s+(thousands|millions)\b|\b(?:in|\$)\s*(thousands|millions)\s+of\s+dollars\b|\$\s*000s?\b|\b000s?\s+omitted\b/i;
+
+type AmountToken = { value: number; text: string; yearLike: boolean };
+type AmountParse = { tokens: AmountToken[]; issue: string | null };
+
+function contextYears(text: string): number[] {
+  const years = [...text.matchAll(YEAR_CONTEXT_PATTERN)].map((match) => Number(match[1]));
+  for (const date of text.match(DATE_PATTERN) ?? []) {
+    years.push(...[...date.matchAll(YEAR_PATTERN)].map((match) => Number(match[1])));
+  }
+  return years;
+}
+
+function isLabelLine(line: string): boolean {
+  return NUMERIC_RULES.some((rule) => rule.label.test(line));
+}
+
+function yearInLines(lines: string[]): number | null {
+  // On a labelled value line only contextual years count; a bare "2050" there is an amount.
+  const years = lines.flatMap((line) =>
+    isLabelLine(line) ? contextYears(line) : [...line.matchAll(YEAR_PATTERN)].map((match) => Number(match[1])));
   return years.length ? Math.max(...years) : null;
 }
 
-function parseMoneyValues(text: string): number[] {
-  const tokens = text.match(/-?\(?\s*\$?\s*\d[\d,]*(?:\.\d+)?\s*\)?/g) ?? [];
-  return tokens
-    .map((token) => {
-      if (/^(?:19|20)\d{2}$/.test(token.trim())) return null;
-      const negative = token.includes("(") || token.trimStart().startsWith("-");
-      const parsed = Number(token.replace(/[$,()\s]/g, ""));
-      return Number.isFinite(parsed) ? (negative ? -Math.abs(parsed) : parsed) : null;
-    })
-    .filter((value): value is number => value !== null);
+function amountToken(groups: Record<string, string | undefined>, raw: string): AmountToken | string {
+  const currency = groups.cur1 ?? groups.cur2;
+  if (currency && !["$", "US$", "USD"].includes(currency)) return `currency "${currency}" is not supported (USD only)`;
+  const suffix = groups.suffix;
+  if (suffix && AMBIGUOUS_SUFFIXES.has(suffix)) return `ambiguous unit "${suffix}" (thousand or million)`;
+  if (suffix === "%" || suffix === "percent") return "percentage";
+  const scale = suffix ? SUFFIX_SCALE[suffix.toLowerCase()] : 1;
+  const magnitude = Math.round(Number(groups.num!.replace(/,/g, "")) * scale * 100) / 100;
+  const negative = Boolean(groups.neg) || (Boolean(groups.open) && Boolean(groups.close));
+  const yearLike = !currency && !suffix && /^(?:19|20)\d{2}$/.test(groups.num!);
+  return { value: negative ? -magnitude : magnitude, text: raw.trim(), yearLike };
+}
+
+/** Reads every amount in a value cell, or names the reason it cannot be read safely. */
+function parseAmounts(text: string): AmountParse {
+  const withoutPeriods = text.replace(DATE_PATTERN, " ").replace(YEAR_CONTEXT_PATTERN, " ");
+  const tokens: AmountToken[] = [];
+  let sawPercentage = false;
+  for (const match of withoutPeriods.matchAll(AMOUNT_TOKEN)) {
+    const token = amountToken(match.groups ?? {}, match[0]);
+    if (token === "percentage") {
+      sawPercentage = true;
+      continue;
+    }
+    if (typeof token === "string") return { tokens: [], issue: token };
+    tokens.push(token);
+  }
+  if (/\d/.test(withoutPeriods.replace(AMOUNT_TOKEN, " "))) return { tokens: [], issue: "unrecognized number format" };
+  if (!tokens.length && sawPercentage) return { tokens: [], issue: "a percentage, not a dollar amount" };
+  return { tokens, issue: null };
 }
 
 function yearColumnsInLines(lines: string[]): number[] {
@@ -201,7 +252,7 @@ async function extractPdf(file: File, documentName: string, signal?: AbortSignal
             document: documentName,
             page: pageNumber,
             lines,
-            year: yearInText(lines.join("\n")),
+            year: yearInLines(lines),
             yearColumns: yearColumnsInLines(lines),
           });
         }
@@ -235,28 +286,17 @@ function collectCandidates(pages: PageText[], warnings: string[]): Record<FieldP
   );
 
   for (const page of pages) {
+    const scaled = page.lines.join("\n").match(SCALED_STATEMENT);
     for (const line of page.lines) {
-      const borrower = line.match(/^Applicant(?:\s+(?:legal\s+)?name)?(?:\s*:\s*|\s+)(.+)$/i);
-      if (borrower && !/^(?:address|street address|mailing address|phone|telephone|email|contact|representations|information|details|profile|tax\s+id|ein)\b/i.test(borrower[1])) {
-        candidates["loan_summary.borrower_legal_name"].push({
-          value: borrower[1].trim(),
-          source: sourceFor(page, line),
-          year: page.year,
-        });
+      const borrowerName = borrowerNameFrom(line);
+      if (borrowerName) {
+        candidates["loan_summary.borrower_legal_name"].push({ value: borrowerName, source: sourceFor(page, line), year: page.year });
       }
 
       for (const rule of NUMERIC_RULES) {
         const match = line.match(rule.label);
         if (!match) continue;
         if (rule.path === "financial_analysis.amortization" && /\byears?\b/i.test(match[1])) continue;
-        const values = parseMoneyValues(match[1]);
-        if (!values.length) {
-          if (rule.path === "financial_analysis.number_of_months") {
-            warnings.push(`${rule.path}: period text was not a simple month count; left blank for human review.`);
-          }
-          continue;
-        }
-
         if (rule.path === "financial_analysis.number_of_months") {
           const months = match[1].match(/^\s*(\d{1,2})(?:\s+months?)?\s*$/i);
           if (!months || Number(months[1]) < 1 || Number(months[1]) > 60) {
@@ -266,38 +306,73 @@ function collectCandidates(pages: PageText[], warnings: string[]): Record<FieldP
           candidates[rule.path].push({ value: Number(months[1]), source: sourceFor(page, line), year: null });
           continue;
         }
-
-        if (YEARLY_FINANCIAL_PATHS.has(rule.path) && page.yearColumns.length > 1) {
-          if (values.length === page.yearColumns.length) {
-            values.forEach((value, index) => {
-              candidates[rule.path].push({
-                value,
-                source: sourceFor(page, line),
-                year: page.yearColumns[index],
-              });
-            });
-            continue;
-          }
-          const years = [...match[1].matchAll(/(?:^|[^\d])((?:19|20)\d{2})(?=$|[^\d])/g)]
-            .map((year) => Number(year[1]));
-          const explicitYear = years.length === 1 ? years[0] : null;
-          if (values.length === 1 && explicitYear !== null) {
-            candidates[rule.path].push({ value: values[0], source: sourceFor(page, line), year: explicitYear });
-            continue;
-          }
-          warnings.push(`${rule.path}: multiple reporting periods could not be mapped safely; left blank for human review.`);
+        if (scaled) {
+          warnings.push(`${rule.path}: ${page.document} p.${page.page} is stated in ${(scaled[1] ?? scaled[2] ?? "thousands").toLowerCase()}; scaled statements are not converted automatically; left blank for human review.`);
           continue;
         }
-
-        candidates[rule.path].push({
-          value: values[0],
-          source: sourceFor(page, line),
-          year: page.year,
-        });
+        candidates[rule.path].push(...numericCandidates(rule.path, match[1], page, line, warnings));
       }
     }
   }
   return candidates;
+}
+
+const ENTITY_MARKER = /\b(?:L\.?L\.?C|P\.?L\.?L\.?C|L\.?L\.?P|L\.?P|Inc|Incorporated|Corp|Corporation|Company|Co|Ltd|Limited|P\.?C|P\.?A|DBA|d\/b\/a)\b\.?/i;
+const PLACEHOLDER_VALUE = /^(?:n\/?a|none|tbd|unknown|not\s+provided|[-–—\s]+)$/i;
+
+/**
+ * "Applicant: X", "Applicant legal name: X", "Borrower legal name: X" are labels. The colon-less
+ * table form "Applicant X" is accepted only when X carries a legal-entity marker, so headings such
+ * as "Applicant Summary" or a bare "Applicant legal name" never become candidate names.
+ */
+function borrowerNameFrom(line: string): string | null {
+  const labelled = line.match(/^(?:Applicant|Borrower)(?:'s)?(?:\s+(?:legal\s+)?(?:business\s+)?name)?\s*:\s*(.+)$/i);
+  const value = labelled?.[1].trim()
+    ?? line.match(/^Applicant\s+([^:]+)$/i)?.[1].trim();
+  if (!value || PLACEHOLDER_VALUE.test(value) || !/[A-Za-z]/.test(value)) return null;
+  if (!labelled && !ENTITY_MARKER.test(value)) return null;
+  return value;
+}
+
+function numericCandidates(path: FieldPath, text: string, page: PageText, line: string, warnings: string[]): Candidate[] {
+  const parsed = parseAmounts(text);
+  if (parsed.issue) {
+    warnings.push(`${path}: "${text.trim().slice(0, 60)}" uses ${parsed.issue}; left blank for human review.`);
+    return [];
+  }
+  const source = sourceFor(page, line);
+  const amounts = parsed.tokens.filter((token) => !token.yearLike);
+  if (YEARLY_FINANCIAL_PATHS.has(path) && page.yearColumns.length > 1) {
+    return yearColumnCandidates(path, text, parsed.tokens, amounts, page, source, warnings);
+  }
+  if (amounts.length) return [{ value: amounts[0].value, source, year: page.year }];
+  if (parsed.tokens.length === 1) {
+    // A lone 4-digit figure after a financial label is an amount; say so rather than guess silently.
+    warnings.push(`${path}: "${parsed.tokens[0].text}" was read as a dollar amount, not a year; confirm against the source.`);
+    return [{ value: parsed.tokens[0].value, source, year: page.year }];
+  }
+  return [];
+}
+
+function yearColumnCandidates(
+  path: FieldPath,
+  text: string,
+  tokens: AmountToken[],
+  amounts: AmountToken[],
+  page: PageText,
+  source: DocumentSource,
+  warnings: string[],
+): Candidate[] {
+  const columns = page.yearColumns;
+  if (tokens.length && tokens.every((token) => token.yearLike && columns.includes(token.value))) return [];
+  const aligned = amounts.length === columns.length ? amounts : tokens.length === columns.length ? tokens : null;
+  if (aligned) return aligned.map((token, index) => ({ value: token.value, source, year: columns[index] }));
+  const years = contextYears(text);
+  if (amounts.length === 1 && years.length === 1) return [{ value: amounts[0].value, source, year: years[0] }];
+  if (amounts.length || tokens.length) {
+    warnings.push(`${path}: multiple reporting periods could not be mapped safely; left blank for human review.`);
+  }
+  return [];
 }
 
 function resolveCandidates(candidates: Candidate[], yearly: boolean): { value: FieldValue; sources: DocumentSource[]; conflict: boolean } {
@@ -313,7 +388,9 @@ function resolveCandidates(candidates: Candidate[], yearly: boolean): { value: F
 
   const byValue = new Map<string, Candidate>();
   for (const candidate of selected) {
-    const key = String(candidate.value);
+    const key = typeof candidate.value === "string"
+      ? candidate.value.toLowerCase().replace(/[.,]/g, "").replace(/\s+/g, " ").trim()
+      : String(candidate.value);
     if (!byValue.has(key)) byValue.set(key, candidate);
   }
   const conflict = byValue.size > 1;
