@@ -14,7 +14,9 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "samples": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/release-samples.mts",
+    "samples:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/release-samples.mts --check"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.8",

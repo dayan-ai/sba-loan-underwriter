@@ -13,7 +13,7 @@ import {
   parseDocumentNumber,
 } from "@/lib/documentProcessing";
 import { recompute } from "../../../../review/evidence.mjs";
-import { renderReviewMarkdown } from "../../../../review/report.mjs";
+import { DOCUMENT_REPORT_FILENAME, documentReportMarkdown } from "@/lib/documentReport";
 import { getJob, updateDocumentJob } from "@/lib/api";
 
 interface DocumentDraftResultProps {
@@ -30,29 +30,13 @@ function readField(memo: NonNullable<JobStatusResponse["document_draft"]>["memo"
   return null;
 }
 
-function escapeMarkdown(value: string): string {
-  return value.replace(/[\\`*_{}\[\]()#+.!<>|]/g, "\\$&").replace(/\r?\n/g, " ");
-}
-
 function downloadReport(job: JobStatusResponse): void {
-  if (!job.review_packet || !job.document_draft) return;
-  const warningNote = [
-    "**Processing:** PDF text was parsed in this browser using explicit field labels. No AI, OCR, backend, or external document service was used.",
-    "**Use restriction:** Synthetic documents only. Do not use this public deployment for confidential borrower records.",
-    job.document_draft.warnings.length
-      ? `**Processing warnings:**\n${job.document_draft.warnings.map((warning) => `- ${escapeMarkdown(warning)}`).join("\n")}`
-      : "",
-  ].filter(Boolean).join("\n\n");
-  const markdown = renderReviewMarkdown(job.review_packet, {
-    title: "Evidence-backed underwriting draft",
-    memo: job.document_draft.memo,
-    provenanceNote: warningNote,
-    borrowerReferences: job.document_draft.sourceEvidence["loan_summary.borrower_legal_name"] ?? [],
-  });
+  const markdown = documentReportMarkdown(job);
+  if (markdown === null) return;
   const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = "underwriting-review-report.md";
+  link.download = DOCUMENT_REPORT_FILENAME;
   document.body.appendChild(link);
   link.click();
   link.remove();
