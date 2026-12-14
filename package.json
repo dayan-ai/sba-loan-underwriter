@@ -16,7 +16,8 @@
     "coverage": "c8 npm run test:all",
     "typecheck": "tsc -p tsconfig.json",
     "test:server": "node scripts/selftest-server.mjs",
-    "demo": "node scripts/demo-review.mjs"
+    "demo": "node scripts/demo-review.mjs",
+    "release:build": "node scripts/build-release.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",

@@ -16,7 +16,7 @@ npm test                 # offline suites, examples check, guardrail eval, workf
 npm run test:server      # Express host
 npm run typecheck        # review/ and n8n/lib/ (JSDoc + tsc --checkJs)
 npm run coverage         # everything above under c8
-(cd frontend/web && npm ci && npm run typecheck && npm run lint && npm test)
+(cd frontend/web && npm ci && npm run typecheck && npm run lint && npm test && npm run samples:check)
 ```
 
 No API keys or network access are needed for any of these.
@@ -39,3 +39,5 @@ No API keys or network access are needed for any of these.
 Do not open public issues for vulnerabilities; see [`SECURITY.md`](SECURITY.md).
 
 By contributing you agree that your contribution is licensed under the MIT License of this project.
+
+Releases follow [`docs/RELEASING.md`](docs/RELEASING.md).
