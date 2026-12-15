@@ -139,6 +139,30 @@ cd sba-loan-underwriter-demo-v0.1.0
 node serve.mjs                # http://localhost:8080/ ; no install step, nothing leaves your machine
 ```
 
+### Windows 11
+
+Install Node.js 22 and Git, open PowerShell, and run:
+
+```powershell
+Expand-Archive .\sba-loan-underwriter-v0.1.0-browser-demo.zip
+Set-Location .\sba-loan-underwriter-v0.1.0-browser-demo
+node serve.mjs
+```
+
+Open `http://localhost:8080/`.
+
+### Linux
+
+Install Node.js 22 and Git, then run:
+
+```bash
+unzip sba-loan-underwriter-v0.1.0-browser-demo.zip
+cd sba-loan-underwriter-v0.1.0-browser-demo
+node serve.mjs
+```
+
+Open `http://localhost:8080/`.
+
 **From a checkout:**
 
 ```bash
@@ -325,12 +349,14 @@ prohibited-basis references must be removed or justified by a person). Full tabl
 Each [GitHub Release](https://github.com/dayan-ai/sba-loan-underwriter/releases) is built by
 `node scripts/build-release.mjs` (and by `.github/workflows/release.yml` from the tag). It contains:
 
-| Asset | Contents |
+| Download | Contents |
 |---|---|
-| `…-browser-demo.zip` | The static demo with a dependency-free `serve.mjs` (`node serve.mjs`) |
-| `…-synthetic-pdfs.zip` | Both synthetic cases (11 fictional PDFs) with `ground-truth.json` |
-| `sample-report-*.md` | The demo's evidence-backed report for each case |
-| `SHA256SUMS.txt` | Checksums for every asset (`sha256sum -c SHA256SUMS.txt`) |
+| [Standalone browser demo ZIP](https://github.com/dayan-ai/sba-loan-underwriter/releases/download/v0.1.0/sba-loan-underwriter-v0.1.0-browser-demo.zip) | Static demo with dependency-free `serve.mjs` |
+| [Synthetic PDFs ZIP](https://github.com/dayan-ai/sba-loan-underwriter/releases/download/v0.1.0/sba-loan-underwriter-v0.1.0-synthetic-pdfs.zip) | Both synthetic cases (11 fictional PDFs) with `ground-truth.json` |
+| [Cypress Ridge sample report](https://github.com/dayan-ai/sba-loan-underwriter/releases/download/v0.1.0/sample-report-cypress-ridge.md) | Evidence-backed Markdown report for case A |
+| [Trailhead sample report](https://github.com/dayan-ai/sba-loan-underwriter/releases/download/v0.1.0/sample-report-trailhead-projection.md) | Evidence-backed Markdown report for case B |
+| [Release notes](https://github.com/dayan-ai/sba-loan-underwriter/releases/download/v0.1.0/RELEASE_NOTES.md) | v0.1.0 summary and limitations |
+| [SHA-256 checksums](https://github.com/dayan-ai/sba-loan-underwriter/releases/download/v0.1.0/SHA256SUMS.txt) | Integrity checks for every release asset |
 
 The same synthetic PDFs are in [`synthetic/out/`](synthetic/out/) and the sample reports in
 [`examples/browser-demo/`](examples/browser-demo/). There is no npm package; [`docs/RELEASING.md`](docs/RELEASING.md)

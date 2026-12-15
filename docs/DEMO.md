@@ -23,7 +23,28 @@ The synthetic fixtures in `synthetic/out/cypress-ridge/` (7 PDFs) and `synthetic
 
 ## Run it locally
 
-Download `sba-loan-underwriter-<tag>-browser-demo.zip` from a [release](https://github.com/dayan-ai/sba-loan-underwriter/releases), unzip it and run `node serve.mjs` (Node.js 22+, no install step), then open `http://localhost:8080/`. From a checkout: `npm run build:demo` in `frontend/web`, then `node scripts/serve-static.mjs out`.
+Download `sba-loan-underwriter-<tag>-browser-demo.zip` and, for fixtures,
+`sba-loan-underwriter-<tag>-synthetic-pdfs.zip` from a [release](https://github.com/dayan-ai/sba-loan-underwriter/releases).
+
+**Windows 11 (PowerShell):**
+
+```powershell
+Expand-Archive .\sba-loan-underwriter-v0.1.0-browser-demo.zip
+Set-Location .\sba-loan-underwriter-v0.1.0-browser-demo
+node serve.mjs
+```
+
+**Linux:**
+
+```bash
+unzip sba-loan-underwriter-v0.1.0-browser-demo.zip
+cd sba-loan-underwriter-v0.1.0-browser-demo
+node serve.mjs
+```
+
+Both commands serve `http://localhost:8080/` with Node.js 22 and no install step.
+Verify a release download with `Get-FileHash` on Windows or `sha256sum -c SHA256SUMS.txt` on Linux.
+From a checkout: `npm run build:demo` in `frontend/web`, then `node scripts/serve-static.mjs out`.
 
 ## What it is not
 
