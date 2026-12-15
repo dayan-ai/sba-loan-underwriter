@@ -3,13 +3,31 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/). Finding IDs (SBA-H1 …) refer to the baseline quality
-audit of release 0.1.0.
+audit of the untagged initial publication (2026-12-12).
 
 ## [Unreleased]
 
-Hardening pass. Still a prototype for preparing drafts; no change to what the system decides (nothing).
+## [0.1.0] - 2026-12-14
+
+First tagged release. The code was first published on 2026-12-12 without a tag; this release covers
+that publication, the hardening pass since then and the browser-local public demo. It is still a
+prototype for preparing drafts, and what the system decides is unchanged: nothing.
 
 ### Fixed
+- **Browser-local parser: false borrower-name conflicts.** Applicant headings ("Applicant Summary",
+  a bare "Applicant legal name") were read as candidate names and blanked the real name as a
+  conflict. Names now come only from labels, or from the table form `Applicant X` when X carries a
+  legal-entity marker. Names that differ only in case or punctuation agree.
+- **Browser-local parser: `$1.5k` read as 1.5.** Amounts are tokenised. `k`/`thousand`,
+  `MM`/`mn`/`million` and `bn`/`billion` are scaled. Ambiguous `M`/`B`, percentages, non-USD currency,
+  unrecognised formats (`12e3`, `1,23,456`) and "(in thousands)" pages are left blank with a named
+  reason instead of being misread.
+- **Browser-local parser: bare amounts such as `2050` discarded as years.** A lone four-digit figure
+  after a financial label is kept as an amount and flagged for confirmation. Dates and contextual
+  years (`FY2025`, `for 2025`, `11/2025`) are still ignored, and a page's year is no longer taken
+  from an amount.
+- The browser-local acceptance attestation no longer calls the draft "AI-assisted"; no model is used
+  there.
 - **SBA-H1** Narrative fact-check reads each figure with its context ($, %, x, k/m/million/bn) and
   accepts it only if the data holds a value within the precision it is written at; the 0–20
   small-count allowance applies only to bare integers. Invented ratios, rates and "$X million"
@@ -39,6 +57,20 @@ Hardening pass. Still a prototype for preparing drafts; no change to what the sy
 - `frontend/server`: `npm audit fix` (body-parser, qs).
 
 ### Added
+- **Browser-local public demo** (#2): user-selected PDFs are parsed in the browser with PDF.js; every
+  matched field cites its file, page and excerpt; values are editable, metrics are recomputed, and an
+  evidence-backed Markdown report can be downloaded. No AI, OCR, upload or backend. It is hosted at
+  https://loan-underwriter.vercel.app/ on Vercel's free Hobby plan.
+- Regression tests for the parser: labels, conflicting names, currency suffixes, ambiguous units,
+  year-like amounts and missing values, plus both synthetic cases checked against `ground-truth.json`
+  with metrics recomputed independently in the test.
+- Release tooling: `scripts/build-release.mjs` (demo ZIP with a dependency-free `serve.mjs`,
+  synthetic-PDF ZIP, sample reports, `SHA256SUMS.txt`), `.github/workflows/release.yml` (draft
+  release from a tag), and `docs/RELEASING.md`. Sample reports in `examples/browser-demo/` are checked
+  for reproducibility in CI (`npm run samples:check`).
+- README: the three run modes (browser-local, local mock replay, credentialed LLM pipeline), screenshots
+  of the hosted workflow, separate architecture diagrams, deployment, downloads, security and
+  contributing sections.
 - **SBA-H3** Tests for the production Groq narrative path; shared narrative normalisation (text only,
   capped) with issues and truncation surfaced as flags; `node n8n/build-workflow.mjs --check`;
   c8 coverage (`npm run coverage`).
@@ -53,8 +85,8 @@ Hardening pass. Still a prototype for preparing drafts; no change to what the sy
   frontend unit tests, full-history gitleaks scan on a weekly schedule and on demand.
 - Frontend changes (accessibility, stalled state, safe exports, CSP) are listed in their own commits.
 
-## [0.1.0] - 2026-12-12
+### Initial publication (2026-12-12, untagged)
 
-Initial public release: AI-assisted SBA 7(a) credit-memo drafting prototype with an evidence ledger,
+Initial public code: AI-assisted SBA 7(a) credit-memo drafting prototype with an evidence ledger,
 review packet and human review recording; multi-tenant Supabase schema with RLS; Next.js UI; n8n
 workflow generator; synthetic borrower documents.

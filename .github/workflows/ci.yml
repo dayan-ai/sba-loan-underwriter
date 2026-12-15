@@ -65,6 +65,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - name: Sample reports are reproducible (browser-local parser, both synthetic cases)
+        run: npm run samples:check
       - run: npm run build
       - run: npm run build:demo
       - run: npm audit --audit-level=high
