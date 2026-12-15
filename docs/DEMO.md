@@ -2,6 +2,10 @@
 
 The public demo is a static Next.js export with no backend. It accepts actual text-based PDF files, extracts explicitly labelled fields with PDF.js in the browser, recomputes financial measures using the project's existing evidence engine, and creates a review packet and downloadable Markdown report. Use synthetic documents only.
 
+**Release download:** [v0.1.0 standalone browser demo ZIP](https://github.com/dayan-ai/sba-loan-underwriter/releases/download/v0.1.0/sba-loan-underwriter-v0.1.0-browser-demo.zip),
+[synthetic PDFs ZIP](https://github.com/dayan-ai/sba-loan-underwriter/releases/download/v0.1.0/sba-loan-underwriter-v0.1.0-synthetic-pdfs.zip),
+and [SHA-256 checksums](https://github.com/dayan-ai/sba-loan-underwriter/releases/download/v0.1.0/SHA256SUMS.txt).
+
 ## What it does
 
 - Requires a user acknowledgment that the selected documents are synthetic and contain no confidential borrower records. The acknowledgment resets whenever files are added or removed; it cannot detect sensitive content.
